@@ -200,7 +200,7 @@ function loadVxpApp(fileBytes, filename, mem, logFn) {
           if (sName === "ER_RW") rwSize = sSize;
         }
       }
-      entryPoint = (memLoc + (eEntry - erRoVaddr)) >>> 0;
+      entryPoint = (memLoc + 0x8000 + (eEntry - erRoVaddr)) >>> 0;
       segmentsSize = curOff;
     } else {
       entryPoint = (memLoc + eEntry) >>> 0;

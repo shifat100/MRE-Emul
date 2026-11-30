@@ -411,8 +411,8 @@
         return off;
       },
       vm_graphic_create_layer_cf: function () {
-        return self._createLayerEx(args(1), args(2), args(3), args(4), -1, args(6), arg(7));
-      },
+  return self._createLayerEx(args(1), args(2), args(3), args(4), args(5), args(6), arg(7));
+},
       vm_graphic_load_image_cf: function () { return self._loadImage(arg(1), args(2), args(0), 0, 0); },
       vm_graphic_load_image_resized: function () { return self._loadImage(arg(0), args(1), 0, args(2), args(3)); },
       vm_graphic_load_image_resized_cf: function () { return self._loadImage(arg(1), args(2), args(0), args(3), args(4)); },
@@ -450,7 +450,6 @@
         var h = args(0); if (!self.app || !self.app.layers[h]) return;
         var buf = self.app.layers[h].buf, col = self.app.globalColor565;
         var x = args(1), y = args(2), width = args(3), height = args(4), cw = args(5);
-        cpu.r[0] = buf; cpu.r[1] = x; cpu.r[2] = y; cpu.r[3] = width;
         /* Direct helper call */
         var cs = self._findCanvasSig(buf); if (!cs) return;
         var fp = cs + 12, dw = mem.r16(fp + 5), dh = mem.r16(fp + 7), pix = fp + 20;

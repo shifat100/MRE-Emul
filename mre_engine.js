@@ -243,7 +243,7 @@ MreRuntime.prototype._buildBridge = function () {
       var i = 0;
       while (true) {
         var ca = mem.r16(a + i * 2), cb = mem.r16(b + i * 2);
-        if (ca !== cb || ca === 0) return cb - ca;
+        if (ca !== cb || ca === 0) return ca - cb;
         i++;
       }
     },
@@ -463,6 +463,8 @@ MreRuntime.prototype.getSymEntry = function (name) {
 };
 
 MreRuntime.prototype.launch = function (fileBytes, filename) {
+  if (this._stopMidi) this._stopMidi();
+  
   if (this.app) {
     this.mem.sharedFree(this.app.memLocation);
     this.app = null;
@@ -553,12 +555,17 @@ MreRuntime.prototype._fileOpen = function (path, mode) {
   if (!this.app || !path) return -1;
   var k = this._normPath(path);
   var exists = !!this.vfs[k];
-  if (mode === MRE_CONST.MODE_READ && !exists) return -2;
-  if (mode === MRE_CONST.MODE_CREATE_ALWAYS_WRITE || (!exists && (mode === MRE_CONST.MODE_WRITE || mode === MRE_CONST.MODE_APPEND))) {
+  var isCreateAlways = (mode & MRE_CONST.MODE_CREATE_ALWAYS_WRITE) !== 0;
+  var isWriteOrAppend = (mode & (MRE_CONST.MODE_WRITE | MRE_CONST.MODE_APPEND)) !== 0;
+  if (!isCreateAlways && !isWriteOrAppend && !exists) return -2;
+  if (isCreateAlways || (!exists && isWriteOrAppend)) {
     this.vfs[k] = new Uint8Array(0);
   }
   var fd = this.app.nextFd++;
-  this.app.files[fd] = { key: k, pos: (mode === MRE_CONST.MODE_APPEND) ? this.vfs[k].length : 0 };
+  this.app.files[fd] = {
+    key: k,
+    pos: (mode & MRE_CONST.MODE_APPEND) ? this.vfs[k].length : 0
+  };
   return fd;
 };
 
@@ -1110,7 +1117,7 @@ MreRuntime.prototype._textOut = function (buf, x, y, str, maxLen, col) {
   var fp = cs + 12, dw = this.mem.r16(fp + 5), dh = this.mem.r16(fp + 7), pix = fp + 20;
   var b = this._clipBox(0, 0, dw, dh, dw, dh);
   var xOff = x;
-  var len = Math.min(str.length, maxLen);
+  var len = maxLen < 0 ? str.length : Math.min(str.length, maxLen);
 
   for (var i = 0; i < len; i++) {
     var ch = str.charCodeAt(i);

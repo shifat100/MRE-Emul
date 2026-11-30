@@ -67,7 +67,7 @@
     var fp = cs + 12, dw = this.mem.r16(fp + 5), dh = this.mem.r16(fp + 7), pix = fp + 20;
     var b = this._clipBox(0, 0, dw, dh, dw, dh);
     var xOff = x;
-    var len = Math.min(str.length, maxLen);
+    var len = maxLen < 0 ? str.length : Math.min(str.length, maxLen);
 
     for (var i = 0; i < len; i++) {
       var ch = str.charCodeAt(i);
