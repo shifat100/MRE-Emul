@@ -1,0 +1,100 @@
+/* Pure ES5 MREmu Constants */
+var MRE_CONST = {
+  SCREEN_WIDTH: 240,
+  SCREEN_HEIGHT: 320,
+
+  /* Tags (from MediaTek VXP tag spec / Tags.cpp) */
+  VM_CE_INFO_DEV: 0x01,
+  VM_CE_INFO_NAME: 0x04,
+  VM_CE_INFO_MEM_REQ: 0x0F,
+  VM_CE_INFO_COMPILER: 0x15,
+  VM_CE_INFO_NAME_LIST: 0x19,
+  VM_CE_INFO_FILE_TYPE: 0x21,
+  VM_CE_INFO_RO_RW_ZIP: 0x22,
+  VM_CE_INFO_CHARSET: 0x23,
+
+  /* System messages (verify against deps/mresdk/include/vmsys.h) */
+  VM_MSG_PAINT: 1,
+  VM_MSG_QUIT: 2,
+  VM_MSG_INACTIVE: 3,
+  VM_MSG_CREATE: 4,
+  VM_MSG_ACTIVE: 5,
+  VM_MSG_HIDE: 6,
+
+  /* Key events (verify against deps/mresdk/include/vmio.h) */
+  VM_KEY_EVENT_UP: 1,
+  VM_KEY_EVENT_DOWN: 2,
+  VM_KEY_EVENT_LONG_PRESS: 3,
+  VM_KEY_EVENT_REPEAT: 4,
+
+  /* Key codes (verify against deps/mresdk/include/vmio.h) */
+  VM_KEY_BACK: -9,
+  VM_KEY_NUM0: 48,
+  VM_KEY_NUM1: 49,
+  VM_KEY_NUM2: 50,
+  VM_KEY_NUM3: 51,
+  VM_KEY_NUM4: 52,
+  VM_KEY_NUM5: 53,
+  VM_KEY_NUM6: 54,
+  VM_KEY_NUM7: 55,
+  VM_KEY_NUM8: 56,
+  VM_KEY_NUM9: 57,
+  VM_KEY_STAR: 42,
+  VM_KEY_POUND: 35,
+  VM_KEY_UP: -1,
+  VM_KEY_DOWN: -2,
+  VM_KEY_LEFT: -3,
+  VM_KEY_RIGHT: -4,
+  VM_KEY_LEFT_SOFTKEY: -6,
+  VM_KEY_RIGHT_SOFTKEY: -7,
+  VM_KEY_OK: -5,
+  VM_KEY_CLEAR: -8,
+  VM_KEY_VOL_UP: 22,
+  VM_KEY_VOL_DOWN: 23,
+
+  /* Pen events (verify against deps/mresdk/include/vmio.h) */
+  VM_PEN_EVENT_TAP: 1,
+  VM_PEN_EVENT_RELEASE: 2,
+  VM_PEN_EVENT_MOVE: 3,
+  VM_PEN_EVENT_LONG_TAP: 4,
+  VM_PEN_EVENT_DOUBLE_CLICK: 5,
+  VM_PEN_EVENT_REPEAT: 6,
+
+  /* Graphics / Canvas */
+  VM_CANVAS_DATA_OFFSET: 32,
+  VM_GDI_SUCCEED: 0,
+  VM_GDI_FAILED: -1,
+  VM_NO_TRANS_COLOR: -1,
+  VM_BUF: 1,
+  VM_GRAPHIC_COLOR_FORMAT_16: 0,
+  VM_GRAPHIC_COLOR_FORMAT_24: 1,
+  VM_GRAPHIC_COLOR_FORMAT_32: 2,
+  VM_GRAPHIC_COLOR_FORMAT_32_PARGB: 3,
+
+  VM_ROTATE_DEGREE_90: 90,
+  VM_ROTATE_DEGREE_180: 180,
+  VM_ROTATE_DEGREE_270: 270,
+  VM_MIRROR_X: 0,
+  VM_MIRROR_Y: 1,
+
+  /* File IO */
+  MODE_READ: 1,
+  MODE_WRITE: 2,
+  MODE_CREATE_ALWAYS_WRITE: 4,
+  MODE_APPEND: 8,
+  BASE_BEGIN: 1,
+  BASE_CURR: 2,
+  BASE_END: 3,
+  VM_FS_ATTR_READ_ONLY: 0x01,
+  VM_FS_ATTR_DIR: 0x10,
+
+  /* Resources & Tags */
+  GET_TAG_TRUE: 1,
+  GET_TAG_ERROR: -1,
+  GET_TAG_NOT_FOUND: -2,
+  GET_TAG_INSUFFICIENT_BUF: -3,
+  GET_TAG_FILE_ERROR: -4,
+  VM_RES_SUCCESS: 0,
+  VM_RES_OUT_OF_MEM: -2,
+  VM_RES_ITEM_NOT_FOUND: -3
+};
