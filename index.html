@@ -339,7 +339,14 @@ document.getElementById("scanKeysBtn").onclick = function () {
         runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_RELEASE, p[0], p[1]);
       });
 
-      setInterval(function () { runtime.tick(); }, 16);
+      (function frameLoop() {
+  runtime.tick();
+  if (window.requestAnimationFrame) {
+    window.requestAnimationFrame(frameLoop);
+  } else {
+    setTimeout(frameLoop, 16);
+  }
+})();
       appendLog("Ready (Desktop Mode). Load or drag & drop a .vxp file.");
     })();
   </script>
