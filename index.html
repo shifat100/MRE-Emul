@@ -102,6 +102,26 @@
       <button id="clearLogBtn">Clear Log</button>
       <button id="scanKeysBtn">Scan Keys</button>
       <button id="copyLogBtn">Copy Log</button>
+      <span style="display:inline-flex;align-items:center;gap:4px;background:#2b3137;border:1px solid #444c56;border-radius:4px;padding:3px 8px;font-size:12px;">
+        FPS:
+        <select id="fpsSelect" style="background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
+          <option value="0">Auto</option>
+          <option value="10">10</option>
+          <option value="15">15</option>
+          <option value="20">20</option>
+          <option value="25">25</option>
+          <option value="30">30</option>
+          <option value="45">45</option>
+          <option value="60">60</option>
+          <option value="custom">Custom</option>
+        </select>
+        <input type="number" id="fpsCustom" min="1" max="120" value="30" style="display:none;width:48px;background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
+        <select id="fpsMode" style="background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
+          <option value="force">Force Timer</option>
+          <option value="cap">Cap Only</option>
+        </select>
+        <span id="fpsReadout" style="color:#7ee787;font-family:monospace;min-width:48px;text-align:right;">-- fps</span>
+      </span>
     </div>
 
     <div class="workspace">
@@ -133,6 +153,9 @@
   <script src="mre_ext.js"></script>
   <script src="mre_ext2.js"></script>
   <script src="mre_fix.js"></script>
+<script src="mre_perf.js"></script>
+  <script src="mre_jit.js"></script>
+<script src="mre_audio.js"></script>
   <script>
     (function () {
       var ua = (navigator.userAgent || "").toUpperCase();
@@ -339,14 +362,71 @@ document.getElementById("scanKeysBtn").onclick = function () {
         runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_RELEASE, p[0], p[1]);
       });
 
-      (function frameLoop() {
-  runtime.tick();
-  if (window.requestAnimationFrame) {
-    window.requestAnimationFrame(frameLoop);
-  } else {
-    setTimeout(frameLoop, 16);
-  }
-})();
+      /* Per-App FPS UI Binding */
+      var fpsSelect = document.getElementById("fpsSelect");
+      var fpsCustom = document.getElementById("fpsCustom");
+      var fpsMode = document.getElementById("fpsMode");
+      var fpsReadout = document.getElementById("fpsReadout");
+
+      function applyUiFps() {
+        var val = fpsSelect.value;
+        var fps = 0;
+        if (val === "custom") {
+          fpsCustom.style.display = "inline-block";
+          fps = parseInt(fpsCustom.value, 10) || 30;
+        } else {
+          fpsCustom.style.display = "none";
+          fps = parseInt(val, 10) || 0;
+        }
+        runtime.setAppFps(fps, fpsMode.value, false);
+      }
+
+      fpsSelect.onchange = applyUiFps;
+      fpsCustom.onchange = applyUiFps;
+      fpsCustom.oninput = applyUiFps;
+      fpsMode.onchange = applyUiFps;
+
+      runtime.onFpsConfigLoaded = function (fps, mode) {
+        fpsMode.value = mode || "force";
+        var presets = ["0", "10", "15", "20", "25", "30", "45", "60"];
+        var s = String(fps || 0);
+        if (presets.indexOf(s) !== -1) {
+          fpsSelect.value = s;
+          fpsCustom.style.display = "none";
+        } else {
+          fpsSelect.value = "custom";
+          fpsCustom.value = s;
+          fpsCustom.style.display = "inline-block";
+        }
+        fpsReadout.textContent = "-- fps";
+      };
+
+      runtime.onFpsMeasure = function (actual, stats) {
+        fpsReadout.textContent = actual + " fps" + (stats ? (" | " + stats) : "");
+      };
+
+      var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
+      var lastTickMs = 0;
+      function emuLoop() {
+        var fps = runtime.targetFps || 0;
+        if (fps > 0) {
+          var step = 1000 / fps;
+          var now = Date.now();
+          if (now - lastTickMs >= step - 2) {
+            lastTickMs = now;
+            runtime.tick();
+          }
+        } else {
+          runtime.tick();
+        }
+        if (fps > 60) {
+          setTimeout(emuLoop, Math.max(4, Math.floor(1000 / fps)));
+        } else {
+          raf(emuLoop);
+        }
+      }
+      emuLoop();
+      
       appendLog("Ready (Desktop Mode). Load or drag & drop a .vxp file.");
     })();
   </script>

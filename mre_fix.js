@@ -814,63 +814,330 @@
     cpu.stubEnd = this.stubBase + stubSize;
   };
 
-  /* --- 11. Fast TypedArray Memory (Speedup for Subway Surfer) --- */
-  EmuMemory.prototype._ensureFastViews = function () {
-    if (!this.u16) {
-      this.u16 = new Uint16Array(this.buffer);
-      this.u32 = new Uint32Array(this.buffer);
+
+
+
+
+  /* --- 11. Performance Optimization: Unified Flat stepArm (No triple-wrap / no closure) --- */
+  function imul32Fast(a, b) {
+    var ah = (a >>> 16) & 0xFFFF, al = a & 0xFFFF;
+    var bh = (b >>> 16) & 0xFFFF, bl = b & 0xFFFF;
+    return ((al * bl) + (((ah * bl + al * bh) << 16) >>> 0)) | 0;
+  }
+
+  ArmCpu.prototype.stepArm = function (pc) {
+    var u8 = this.mem.u8;
+    var op = (u8[pc] | (u8[pc + 1] << 8) | (u8[pc + 2] << 16) | (u8[pc + 3] << 24)) >>> 0;
+    var cond = (op >>> 28) & 0xF;
+    var r = this.r;
+
+    if (cond === 0xF) {
+      if (((op >>> 25) & 7) === 5) {
+        var offB = ((op << 8) >> 6) + (((op >>> 24) & 1) << 1);
+        r[14] = (pc + 4) >>> 0;
+        this.flagT = 1;
+        r[15] = ((pc + 8 + offB) & ~1) >>> 0;
+        return;
+      }
+      r[15] = (pc + 4) >>> 0;
+      return;
     }
-  };
-  EmuMemory.prototype.r16 = function (addr) {
-    addr = addr >>> 0;
-    if ((addr & 1) === 0 && addr + 1 < this.size) return this.u16[addr >>> 1];
-    if (addr + 1 >= this.size) return 0;
-    return this.u8[addr] | (this.u8[addr + 1] << 8);
-  };
-  EmuMemory.prototype.r32 = function (addr) {
-    addr = addr >>> 0;
-    if ((addr & 3) === 0 && addr + 3 < this.size) return this.u32[addr >>> 2];
-    if (addr + 3 >= this.size) return 0;
-    return (this.u8[addr] | (this.u8[addr + 1] << 8) | (this.u8[addr + 2] << 16) | (this.u8[addr + 3] << 24)) >>> 0;
-  };
-  EmuMemory.prototype.w16 = function (addr, val) {
-    addr = addr >>> 0;
-    if ((addr & 1) === 0 && addr + 1 < this.size) { this.u16[addr >>> 1] = val; return; }
-    if (addr + 1 < this.size) { this.u8[addr] = val & 0xFF; this.u8[addr + 1] = (val >>> 8) & 0xFF; }
-  };
-  EmuMemory.prototype.w32 = function (addr, val) {
-    addr = addr >>> 0;
-    if ((addr & 3) === 0 && addr + 3 < this.size) { this.u32[addr >>> 2] = val; return; }
-    if (addr + 3 < this.size) {
-      this.u8[addr] = val & 0xFF; this.u8[addr + 1] = (val >>> 8) & 0xFF;
-      this.u8[addr + 2] = (val >>> 16) & 0xFF; this.u8[addr + 3] = (val >>> 24) & 0xFF;
+
+    if (cond !== 14 && !this.condPass(cond)) {
+      r[15] = (pc + 4) >>> 0;
+      return;
     }
+
+    /* QADD / QSUB / QDADD / QDSUB */
+    if ((op & 0x0F900FF0) === 0x01000050) {
+      var qOp = (op >>> 21) & 3;
+      var qa = r[op & 0xF] | 0, qb = r[(op >>> 16) & 0xF] | 0;
+      if (qOp === 2 || qOp === 3) {
+        qb = qb * 2;
+        if (qb > 2147483647) qb = 2147483647;
+        else if (qb < -2147483648) qb = -2147483648;
+      }
+      var qsum = (qOp === 0 || qOp === 2) ? (qa + qb) : (qa - qb);
+      if (qsum > 2147483647) qsum = 2147483647;
+      else if (qsum < -2147483648) qsum = -2147483648;
+      r[(op >>> 12) & 0xF] = qsum >>> 0;
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* SMLAxy / SMULxy */
+    if ((op & 0x0F900090) === 0x01000080 && (op & 0x00600000) !== 0x00200000) {
+      var sub = (op >>> 21) & 3;
+      var vx = r[op & 0xF], vy = r[(op >>> 8) & 0xF];
+      var sx = (((op >>> 5) & 1 ? (vx >>> 16) : vx) << 16) >> 16;
+      var sy = (((op >>> 6) & 1 ? (vy >>> 16) : vy) << 16) >> 16;
+      if (sub === 0) {
+        r[(op >>> 16) & 0xF] = (sx * sy + (r[(op >>> 12) & 0xF] | 0)) >>> 0;
+        r[15] = (pc + 4) >>> 0;
+        return;
+      } else if (sub === 3) {
+        r[(op >>> 16) & 0xF] = (sx * sy) >>> 0;
+        r[15] = (pc + 4) >>> 0;
+        return;
+      }
+    }
+
+    /* BX / BLX Rm */
+    if ((op & 0x0FFFFFD0) === 0x012FFF10) {
+      var bRm = op & 0xF;
+      var target = (bRm === 15) ? ((pc + 8) >>> 0) : r[bRm];
+      if ((op & 0x20) !== 0) r[14] = (pc + 4) >>> 0;
+      this.writePC(target, true);
+      return;
+    }
+
+    /* CLZ */
+    if ((op & 0x0FFF0FF0) === 0x016F0F10) {
+      var cRm = op & 0xF;
+      var vClz = ((cRm === 15) ? ((pc + 8) >>> 0) : r[cRm]) >>> 0;
+      var cnt = 0;
+      if (vClz === 0) cnt = 32;
+      else {
+        while ((vClz & 0x80000000) === 0) { vClz = (vClz << 1) >>> 0; cnt++; }
+      }
+      r[(op >>> 12) & 0xF] = cnt;
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    var bits27_25 = (op >>> 25) & 7;
+
+    /* B / BL */
+    if (bits27_25 === 5) {
+      if ((op >>> 24) & 1) r[14] = (pc + 4) >>> 0;
+      r[15] = (pc + 8 + ((op << 8) >> 6)) >>> 0;
+      return;
+    }
+
+    /* SWI */
+    if (((op >>> 24) & 0xF) === 0xF) {
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* LDM / STM */
+    if (bits27_25 === 4) {
+      var P = (op >>> 24) & 1, U = (op >>> 23) & 1, W = (op >>> 21) & 1, L = (op >>> 20) & 1;
+      var rn = (op >>> 16) & 0xF, rlist = op & 0xFFFF, base = r[rn] >>> 0, count = 0, i;
+      for (i = 0; i < 16; i++) if ((rlist >>> i) & 1) count++;
+      var startAddr = (U ? (P ? base + 4 : base) : (P ? base - count * 4 : base - count * 4 + 4)) >>> 0;
+      var newBase = (U ? (base + count * 4) : (base - count * 4)) >>> 0;
+      var cur = startAddr, wrotePC = false;
+      for (i = 0; i < 16; i++) {
+        if ((rlist >>> i) & 1) {
+          if (L) {
+            var loaded = this.mem.r32(cur);
+            if (i === 15) { this.writePC(loaded, true); wrotePC = true; }
+            else r[i] = loaded;
+          } else {
+            this.mem.w32(cur, (i === 15) ? ((pc + 12) >>> 0) : r[i]);
+          }
+          cur = (cur + 4) >>> 0;
+        }
+      }
+      if (W && !(L && ((rlist >>> rn) & 1))) r[rn] = newBase;
+      if (!wrotePC) r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* MUL / MLA */
+    if ((op & 0x0FC000F0) === 0x00000090) {
+      var mres = imul32Fast(r[op & 0xF] | 0, r[(op >>> 8) & 0xF] | 0);
+      if ((op >>> 21) & 1) mres = (mres + (r[(op >>> 12) & 0xF] | 0)) | 0;
+      var rdM = (op >>> 16) & 0xF;
+      r[rdM] = mres >>> 0;
+      if ((op >>> 20) & 1) this.setNZ(r[rdM]);
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* UMULL / UMLAL / SMULL / SMLAL */
+    if ((op & 0x0F8000F0) === 0x00800090) {
+      var signedL = (op >>> 22) & 1, accL = (op >>> 21) & 1, sL = (op >>> 20) & 1;
+      var rdHi = (op >>> 16) & 0xF, rdLo = (op >>> 12) & 0xF;
+      var p64 = signedL ? mul64s(r[op & 0xF] | 0, r[(op >>> 8) & 0xF] | 0) : mul64u(r[op & 0xF], r[(op >>> 8) & 0xF]);
+      if (accL) p64 = add64(p64[0], p64[1], r[rdLo], r[rdHi]);
+      r[rdLo] = p64[0]; r[rdHi] = p64[1];
+      if (sL) { this.flagN = (p64[1] >>> 31) & 1; this.flagZ = (p64[0] === 0 && p64[1] === 0) ? 1 : 0; }
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* SWP / SWPB */
+    if ((op & 0x0FB00FF0) === 0x01000090) {
+      var swpB = (op >>> 22) & 1, swpAdr = r[(op >>> 16) & 0xF];
+      var swpOld = swpB ? this.mem.r8(swpAdr) : this.mem.r32(swpAdr);
+      if (swpB) this.mem.w8(swpAdr, r[op & 0xF]);
+      else this.mem.w32(swpAdr, r[op & 0xF]);
+      r[(op >>> 12) & 0xF] = swpOld;
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* LDRD / STRD */
+    if ((op & 0x0E1000D0) === 0x000000D0) {
+      var dP = (op >>> 24) & 1, dU = (op >>> 23) & 1, dI = (op >>> 22) & 1, dW = (op >>> 21) & 1;
+      var dRn = (op >>> 16) & 0xF, dRd = (op >>> 12) & 0xF, isStrd = ((op >>> 5) & 1) === 1;
+      var dOff = dI ? (((op >>> 4) & 0xF0) | (op & 0xF)) : (r[op & 0xF] >>> 0);
+      var dBase = (dRn === 15) ? ((pc + 8) >>> 0) : (r[dRn] >>> 0);
+      var dWb = dU ? (dBase + dOff) : (dBase - dOff);
+      var dAddr = (dP ? dWb : dBase) >>> 0;
+      if (isStrd) {
+        this.mem.w32(dAddr, r[dRd]);
+        this.mem.w32((dAddr + 4) >>> 0, r[(dRd + 1) & 0xF]);
+      } else {
+        r[dRd] = this.mem.r32(dAddr);
+        r[(dRd + 1) & 0xF] = this.mem.r32((dAddr + 4) >>> 0);
+      }
+      if ((!dP || dW) && dRn !== 15 && (isStrd || (dRd !== dRn && ((dRd + 1) & 0xF) !== dRn))) r[dRn] = dWb >>> 0;
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* Halfword / Signed Byte Transfer */
+    if (bits27_25 === 0 && (op & 0x90) === 0x90 && (op & 0x60) !== 0) {
+      var hP = (op >>> 24) & 1, hU = (op >>> 23) & 1, hI = (op >>> 22) & 1, hW = (op >>> 21) & 1, hL = (op >>> 20) & 1;
+      var hRn = (op >>> 16) & 0xF, hRd = (op >>> 12) & 0xF, hSH = (op >>> 5) & 3;
+      var hRm = op & 0xF;
+      var hOff = hI ? (((op >>> 4) & 0xF0) | hRm) : (hRm === 15 ? ((pc + 8) >>> 0) : r[hRm]);
+      var hBase = (hRn === 15) ? ((pc + 8) >>> 0) : r[hRn];
+      var hWb = hU ? (hBase + hOff) : (hBase - hOff);
+      var hAddr = (hP ? hWb : hBase) >>> 0;
+      var hWrotePC = false;
+      if (hL) {
+        var hVal = (hSH === 1) ? this.mem.r16(hAddr) : (hSH === 2 ? (this.mem.r8s(hAddr) >>> 0) : (this.mem.r16s(hAddr) >>> 0));
+        if (hRd === 15) { this.writePC(hVal, true); hWrotePC = true; }
+        else r[hRd] = hVal;
+      } else if (hSH === 1) {
+        this.mem.w16(hAddr, (hRd === 15) ? ((pc + 8) >>> 0) : r[hRd]);
+      }
+      if ((!hP || hW) && hRn !== 15 && !(hL && hRd === hRn)) r[hRn] = hWb >>> 0;
+      if (!hWrotePC) r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* MRS / MSR */
+    if ((op & 0x0FBF0FFF) === 0x010F0000) { r[(op >>> 12) & 0xF] = this.getCPSR(); r[15] = (pc + 4) >>> 0; return; }
+    if ((op & 0x0DB0F000) === 0x0120F000) {
+      var msrVal = 0;
+      if (op & 0x02000000) {
+        var mrot = ((op >>> 8) & 0xF) * 2, mimm = op & 0xFF;
+        msrVal = ((mimm >>> mrot) | (mimm << (32 - mrot))) >>> 0;
+      } else {
+        var mRm = op & 0xF;
+        msrVal = (mRm === 15) ? ((pc + 8) >>> 0) : r[mRm];
+      }
+      if ((op >>> 19) & 1) this.setCPSR(((this.getCPSR() & 0x0FFFFFFF) | (msrVal & 0xF0000000)) >>> 0);
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* Data Processing */
+    if (bits27_25 === 0 || bits27_25 === 1) {
+      var dpI = (op >>> 25) & 1, opcode = (op >>> 21) & 0xF, dpS = (op >>> 20) & 1;
+      var dpRn = (op >>> 16) & 0xF, dpRd = (op >>> 12) & 0xF;
+      var op1 = (dpRn === 15) ? ((pc + 8) >>> 0) : r[dpRn];
+      var op2 = 0, shiftCarry = this.flagC;
+
+      if (dpI) {
+        var rot = ((op >>> 8) & 0xF) * 2, imm = op & 0xFF;
+        if (rot === 0) op2 = imm;
+        else { op2 = ((imm >>> rot) | (imm << (32 - rot))) >>> 0; shiftCarry = (op2 >>> 31) & 1; }
+      } else {
+        var dpRm = op & 0xF, stype = (op >>> 5) & 3, isRegSh = (op >>> 4) & 1;
+        var rmVal = (dpRm === 15) ? ((pc + (isRegSh ? 12 : 8)) >>> 0) : r[dpRm];
+        if (isRegSh && dpRn === 15) op1 = (pc + 12) >>> 0;
+        var amt = isRegSh ? (r[(op >>> 8) & 0xF] & 0xFF) : ((op >>> 7) & 0x1F);
+        var sr = this.shiftVal(rmVal, stype, amt, isRegSh === 1);
+        op2 = sr[0]; shiftCarry = sr[1];
+      }
+
+      var res = 0, writeRd = true, arith = false;
+      switch (opcode) {
+        case 0:  res = (op1 & op2) >>> 0; break;
+        case 1:  res = (op1 ^ op2) >>> 0; break;
+        case 2:  res = this.sub32(op1, op2, dpS); arith = true; break;
+        case 3:  res = this.sub32(op2, op1, dpS); arith = true; break;
+        case 4:  res = this.add32(op1, op2, dpS); arith = true; break;
+        case 5:  res = this.adc32(op1, op2, this.flagC, dpS); arith = true; break;
+        case 6:  res = this.sbc32(op1, op2, this.flagC, dpS); arith = true; break;
+        case 7:  res = this.sbc32(op2, op1, this.flagC, dpS); arith = true; break;
+        case 8:  res = (op1 & op2) >>> 0; writeRd = false; break;
+        case 9:  res = (op1 ^ op2) >>> 0; writeRd = false; break;
+        case 10: res = this.sub32(op1, op2, true); writeRd = false; arith = true; break;
+        case 11: res = this.add32(op1, op2, true); writeRd = false; arith = true; break;
+        case 12: res = (op1 | op2) >>> 0; break;
+        case 13: res = op2 >>> 0; break;
+        case 14: res = (op1 & (~op2)) >>> 0; break;
+        case 15: res = (~op2) >>> 0; break;
+      }
+      if (dpS && !arith) { this.setNZ(res); this.flagC = shiftCarry; }
+      if (writeRd) {
+        if (dpRd === 15) { this.writePC(res, false); return; }
+        r[dpRd] = res;
+      }
+      r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    /* Single Data Transfer */
+    if (bits27_25 === 2 || bits27_25 === 3) {
+      var lP = (op >>> 24) & 1, lU = (op >>> 23) & 1, lB = (op >>> 22) & 1, lW = (op >>> 21) & 1, lL = (op >>> 20) & 1;
+      var lRn = (op >>> 16) & 0xF, lRd = (op >>> 12) & 0xF;
+      var lOff = (bits27_25 === 2) ? (op & 0xFFF) : this.shiftVal(r[op & 0xF], (op >>> 5) & 3, (op >>> 7) & 0x1F, false)[0];
+      var lBase = (lRn === 15) ? ((pc + 8) >>> 0) : r[lRn];
+      var lWb = lU ? (lBase + lOff) : (lBase - lOff);
+      var lAddr = (lP ? lWb : lBase) >>> 0;
+      var lWrotePC = false;
+
+      if (lL) {
+        var lVal = lB ? this.mem.r8(lAddr) : this.mem.r32(lAddr);
+        if (lRd === 15) { this.writePC(lVal, true); lWrotePC = true; }
+        else r[lRd] = lVal;
+      } else {
+        var sVal = (lRd === 15) ? ((pc + 12) >>> 0) : r[lRd];
+        if (lB) this.mem.w8(lAddr, sVal);
+        else this.mem.w32(lAddr, sVal);
+      }
+      if ((!lP || lW) && lRn !== 15 && !(lL && lRd === lRn)) r[lRn] = lWb >>> 0;
+      if (!lWrotePC) r[15] = (pc + 4) >>> 0;
+      return;
+    }
+
+    r[15] = (pc + 4) >>> 0;
   };
 
-  /* --- 12. Fast RGB565 LUT & Fast Blt / Flush / FillRect --- */
-  var RGB565_LUT = (function () {
-    var lut = new Uint32Array(65536);
+  /* --- 12. Fast Graphics (LUT + Direct u8 Row Loops for Blt, FillRect, FlushLayer) --- */
+  var LUT_565_32 = (function () {
+    var t = new Uint32Array(65536);
+    var test = new ArrayBuffer(4);
+    new Uint32Array(test)[0] = 0x01020304;
+    var isLE = (new Uint8Array(test)[0] === 4);
     for (var c = 0; c < 65536; c++) {
-      var r5 = (c >>> 11) & 31, g6 = (c >>> 5) & 63, b5 = c & 31;
-      var r = (r5 << 3) | (r5 >>> 2);
-      var g = (g6 << 2) | (g6 >>> 4);
-      var b = (b5 << 3) | (b5 >>> 2);
-      lut[c] = (0xFF000000 | (b << 16) | (g << 8) | r) >>> 0;
+      var r = ((c >>> 11) & 31) << 3;
+      var g = ((c >>> 5) & 63) << 2;
+      var b = (c & 31) << 3;
+      t[c] = isLE ? ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | 255) >>> 0;
     }
-    return lut;
+    return t;
   })();
 
   MreRuntime.prototype.updateCanvas = function () {
-    if (!this.imgData32) this.imgData32 = new Uint32Array(this.imgData.data.buffer);
-    var dst = this.imgData32, s = this.screen565, lut = RGB565_LUT;
-    for (var i = 0, n = s.length; i < n; i++) dst[i] = lut[s[i]];
+    if (!this.img32) this.img32 = new Uint32Array(this.imgData.data.buffer);
+    var dst = this.img32, s = this.screen565, lut = LUT_565_32;
+    for (var i = 0; i < s.length; i++) dst[i] = lut[s[i]];
     this.ctx.putImageData(this.imgData, 0, 0);
     this.screenChanged = false;
   };
 
   MreRuntime.prototype._flushLayer = function (handlesPtr, count) {
     if (!this.app || !handlesPtr) return -1;
-    var layers = this.app.layers, u16 = this.mem.u16;
+    var layers = this.app.layers, u8 = this.mem.u8, s565 = this.screen565;
     var ids = [];
     for (var i = 0; i < count; i++) {
       var h = this.mem.r32s(handlesPtr + i * 4);
@@ -880,28 +1147,31 @@
     var W = MRE_CONST.SCREEN_WIDTH, H = MRE_CONST.SCREEN_HEIGHT;
     if (count === 1) {
       var L0 = layers[ids[0]];
-      if (L0.x === 0 && L0.y === 0 && L0.w === W && L0.h === H && L0.transColor === -1 && (L0.buf & 1) === 0) {
-        var base = L0.buf >>> 1;
-        this.screen565.set(u16.subarray(base, base + W * H));
+      if (L0.x === 0 && L0.y === 0 && L0.w === W && L0.h === H && L0.transColor === -1) {
+        var p = L0.buf, total = W * H;
+        for (var k = 0; k < total; k++, p += 2) s565[k] = u8[p] | (u8[p + 1] << 8);
         this.screenChanged = true;
+        this.updateCanvas();
         return 0;
       }
     }
     for (var sy = 0; sy < H; sy++) {
-      var row = sy * W;
+      var rowOff = sy * W;
       for (var sx = 0; sx < W; sx++) {
         for (var lid = count - 1; lid >= 0; lid--) {
           var L = layers[ids[lid]];
           var lx = sx - L.x, ly = sy - L.y;
           if (lx < 0 || lx >= L.w || ly < 0 || ly >= L.h) continue;
-          var col = u16[(L.buf >>> 1) + ly * L.w + lx];
+          var ptr = L.buf + (ly * L.w + lx) * 2;
+          var col = u8[ptr] | (u8[ptr + 1] << 8);
           if (col === L.transColor) continue;
-          this.screen565[row + sx] = col;
+          s565[rowOff + sx] = col;
           break;
         }
       }
     }
     this.screenChanged = true;
+    this.updateCanvas();
     return 0;
   };
 
@@ -909,18 +1179,17 @@
     var cs = this._findCanvasSig(buf); if (!cs) return;
     var fp = cs + 12, w = this.mem.r16(fp + 5), h = this.mem.r16(fp + 7), pix = fp + 20;
     var b = this._clipBox(x, y, x + width, y + height, w, h);
-    if (b[0] >= b[2] || b[1] >= b[3] || (pix & 1) !== 0) return;
-    var u16 = this.mem.u16, base = pix >>> 1;
-    var xEnd = x + width - 1, yEnd = y + height - 1;
-    for (var sy = b[1]; sy < b[3]; sy++) {
-      var rIdx = base + sy * w;
-      if (sy === y || sy === yEnd || lc === bc) {
-        var fillCol = (sy === y || sy === yEnd) ? lc : bc;
-        for (var sx = b[0]; sx < b[2]; sx++) u16[rIdx + sx] = fillCol;
-      } else {
-        for (var sx2 = b[0]; sx2 < b[2]; sx2++) {
-          u16[rIdx + sx2] = (sx2 === x || sx2 === xEnd) ? lc : bc;
-        }
+    var u8 = this.mem.u8, x0 = b[0], y0 = b[1], x1 = b[2], y1 = b[3];
+    if (x0 >= x1 || y0 >= y1) return;
+    var bcL = bc & 0xFF, bcH = (bc >>> 8) & 0xFF;
+    var lcL = lc & 0xFF, lcH = (lc >>> 8) & 0xFF;
+    var rxEnd = x + width - 1, byEnd = y + height - 1;
+    for (var sy = y0; sy < y1; sy++) {
+      var p = pix + (sy * w + x0) * 2;
+      var isBorderY = (sy === y || sy === byEnd);
+      for (var sx = x0; sx < x1; sx++, p += 2) {
+        if (isBorderY || sx === x || sx === rxEnd) { u8[p] = lcL; u8[p + 1] = lcH; }
+        else { u8[p] = bcL; u8[p + 1] = bcH; }
       }
     }
   };
@@ -930,71 +1199,95 @@
     var csD = this._findCanvasSig(dstBuf), csS = this._findCanvasSig(srcBuf);
     if (!csD || !csS) return;
     if (this.mem.r8(csD + 11) === 0 && this.mem.r8(csS + 11) === 0 && !useAlpha) {
-      var fpD = csD + 12, fpS = this._getFramePtr(csS, frameIdx);
-      if (!fpS) return;
-      var dw = this.mem.r16(fpD + 5), dh = this.mem.r16(fpD + 7), pD = fpD + 20;
-      var sf = this.mem.r8(fpS), sl = this.mem.r16(fpS + 1), st = this.mem.r16(fpS + 3);
-      var sw = this.mem.r16(fpS + 5), sh = this.mem.r16(fpS + 7), stc = sf ? this.mem.r16(fpS + 12) : -1, pS = fpS + 20;
-      var xo = xd - xs + sl, yo = yd - ys + st;
-      var b = this._clipBox(xd, yd, xd + width, yd + height, dw, dh);
-      if (b[0] < xo) b[0] = xo; if (b[1] < yo) b[1] = yo;
-      if (b[2] > xo + sw) b[2] = xo + sw; if (b[3] > yo + sh) b[3] = yo + sh;
-      var span = b[2] - b[0];
-      if (span <= 0 || b[3] <= b[1]) return;
-      if ((pD & 1) === 0 && (pS & 1) === 0) {
-        var u16 = this.mem.u16, dBase = pD >>> 1, sBase = pS >>> 1;
-        for (var sy = b[1]; sy < b[3]; sy++) {
-          var dIdx = dBase + sy * dw + b[0];
-          var sIdx = sBase + (sy - yo) * sw + (b[0] - xo);
-          if (!sf) {
-            u16.set(u16.subarray(sIdx, sIdx + span), dIdx);
-          } else {
-            for (var i = 0; i < span; i++) {
-              var sc = u16[sIdx + i];
-              if (sc !== stc) u16[dIdx + i] = sc;
-            }
-          }
+      var fpD0 = csD + 12, fpS0 = this._getFramePtr(csS, frameIdx);
+      if (!fpS0) return;
+      var dw0 = this.mem.r16(fpD0 + 5), dh0 = this.mem.r16(fpD0 + 7), pD0 = fpD0 + 20;
+      var sf0 = this.mem.r8(fpS0), sl0 = this.mem.r16(fpS0 + 1), st0 = this.mem.r16(fpS0 + 3);
+      var sw0 = this.mem.r16(fpS0 + 5), sh0 = this.mem.r16(fpS0 + 7), stc0 = sf0 ? this.mem.r16(fpS0 + 12) : -1, pS0 = fpS0 + 20;
+      var xo0 = xd - xs + sl0, yo0 = yd - ys + st0;
+      var b0 = this._clipBox(xd, yd, xd + width, yd + height, dw0, dh0);
+      if (b0[0] < xo0) b0[0] = xo0; if (b0[1] < yo0) b0[1] = yo0;
+      if (b0[2] > xo0 + sw0) b0[2] = xo0 + sw0; if (b0[3] > yo0 + sh0) b0[3] = yo0 + sh0;
+      var wPx = b0[2] - b0[0], hPx = b0[3] - b0[1];
+      if (wPx <= 0 || hPx <= 0) return;
+      var u8 = this.mem.u8, sStride = sw0 * 2, dStride = dw0 * 2;
+      var sRow = pS0 + ((b0[1] - yo0) * sw0 + (b0[0] - xo0)) * 2;
+      var dRow = pD0 + (b0[1] * dw0 + b0[0]) * 2;
+      if (!sf0) {
+        var rowBytes = wPx * 2;
+        for (var ry = 0; ry < hPx; ry++) {
+          u8.set(u8.subarray(sRow, sRow + rowBytes), dRow);
+          sRow += sStride; dRow += dStride;
         }
-        return;
+      } else {
+        for (var ry2 = 0; ry2 < hPx; ry2++) {
+          var sp = sRow, dp = dRow;
+          for (var rx = 0; rx < wPx; rx++, sp += 2, dp += 2) {
+            var sc0 = u8[sp] | (u8[sp + 1] << 8);
+            if (sc0 !== stc0) { u8[dp] = sc0 & 0xFF; u8[dp + 1] = sc0 >>> 8; }
+          }
+          sRow += sStride; dRow += dStride;
+        }
       }
+      return;
     }
     prevBlt.call(this, dstBuf, xd, yd, srcBuf, xs, ys, width, height, frameIdx, alpha, useAlpha);
   };
 
-  /* --- 13. Opera Mini Global Memory Symbols & Fast Views Init --- */
+  /* --- 13. Opera Mini vm_global_* Memory Pool + APN Stub --- */
+  var prevLaunchGlobal = MreRuntime.prototype.launch;
+  MreRuntime.prototype.launch = function (fileBytes, filename) {
+    if (this.app && this.app.globalAllocs) {
+      for (var p in this.app.globalAllocs) {
+        if (this.app.globalAllocs.hasOwnProperty(p)) this.mem.sharedFree(p >>> 0);
+      }
+    }
+    prevLaunchGlobal.call(this, fileBytes, filename);
+    if (this.app) this.app.globalAllocs = {};
+  };
+
   var prevBuild3 = MreRuntime.prototype._buildBridge;
   MreRuntime.prototype._buildBridge = function () {
-    this.mem._ensureFastViews();
     prevBuild3.call(this);
-    var mem = this.mem, cpu = this.cpu;
+    var self = this, mem = this.mem, cpu = this.cpu;
     function arg(i) { return i < 4 ? (cpu.r[i] >>> 0) : mem.r32((cpu.r[13] + (i - 4) * 4) >>> 0); }
-    function args(i) { return arg(i) | 0; }
 
+    this.api.vm_get_apn_info = function () { return -1; };
     this.api.vm_global_get_max_alloc_size = function () {
-      var mgr = mem.sharedMgr;
-      var start = (mgr.startAdr + mgr.protectedSize) >>> 0;
-      var end = (mgr.startAdr + mgr.memSize) >>> 0;
-      var maxGap = 0, cur = start;
-      for (var i = 0; i < mgr.regions.length; i++) {
-        var reg = mgr.regions[i];
-        if (reg.adr > cur) {
-          var gap = reg.adr - cur;
-          if (gap > maxGap) maxGap = gap;
-        }
-        var regEnd = (reg.adr + reg.size) >>> 0;
-        if (regEnd > cur) cur = regEnd;
-      }
-      if (end > cur && (end - cur) > maxGap) maxGap = end - cur;
-      return maxGap;
+      var free = mem.sharedMgr.freeMemorySize - mem.sharedMgr.protectedSize;
+      if (free < 0) free = 0;
+      return Math.min(8 * 1024 * 1024, free) >>> 0;
     };
-    this.api.vm_global_malloc = function () { return mem.sharedMalloc(args(0), false, 8); };
-    this.api.vm_global_calloc = function () {
-      var sz = args(0), p = mem.sharedMalloc(sz, false, 8);
-      if (p) mem.memset(p, 0, sz);
+    this.api.vm_global_malloc = function () {
+      var p = mem.sharedMalloc(arg(0), false, 8);
+      if (p && self.app && self.app.globalAllocs) self.app.globalAllocs[p] = true;
       return p;
     };
-    this.api.vm_global_realloc = function () { return mem.sharedMgr.realloc(arg(0), args(1), mem); };
-    this.api.vm_global_free = function () { mem.sharedFree(arg(0)); };
+    this.api.vm_global_calloc = function () {
+      var sz = arg(0);
+      var p = mem.sharedMalloc(sz, false, 8);
+      if (p) {
+        mem.memset(p, 0, sz);
+        if (self.app && self.app.globalAllocs) self.app.globalAllocs[p] = true;
+      }
+      return p;
+    };
+    this.api.vm_global_realloc = function () {
+      var oldP = arg(0), sz = arg(1);
+      var newP = mem.sharedMgr.realloc(oldP, sz, mem);
+      if (self.app && self.app.globalAllocs) {
+        if (oldP) delete self.app.globalAllocs[oldP];
+        if (newP) self.app.globalAllocs[newP] = true;
+      }
+      return newP;
+    };
+    this.api.vm_global_free = function () {
+      var p = arg(0);
+      if (p) {
+        mem.sharedFree(p);
+        if (self.app && self.app.globalAllocs) delete self.app.globalAllocs[p];
+      }
+    };
 
     /* Rebuild stub table */
     this.symNames = [];
