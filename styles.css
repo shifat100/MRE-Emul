@@ -180,13 +180,13 @@ canvas#screen {
   -webkit-user-select: text;
 }
 
-/* ================= Symbian S60 UI (iOS & Mobile & Toggleable) ================= */
+/* ================= Symbian UI ================= */
 .symbian-shell {
   display: none;
 }
 
 body.symbian-mode {
-  background: #070b10;
+  background: #000;
 }
 
 body.symbian-mode .app-shell {
@@ -203,104 +203,22 @@ body.symbian-mode .symbian-shell {
   max-width: 480px;
   margin: 0 auto;
   background: linear-gradient(180deg, #101924 0%, #0a1017 65%, #070b10 100%);
-  border-left: 1px solid #1e2c3d;
-  border-right: 1px solid #1e2c3d;
   overflow: hidden;
 }
 
-/* Status Pane */
+/* Clean Title Pane (No signal, clock or battery bars) */
 .sym-status-pane {
   padding-top: env(safe-area-inset-top, 0px);
-  background: linear-gradient(180deg, #273649 0%, #15202d 60%, #0f1721 100%);
+  background: linear-gradient(180deg, #243447 0%, #141f2c 100%);
   border-bottom: 1px solid #32465e;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
   flex-shrink: 0;
-}
-
-.sym-status-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 5px 10px 2px;
-  font-size: 11px;
-  color: #b8cbe0;
-}
-
-.sym-signal {
-  display: flex;
-  align-items: flex-end;
-  gap: 2px;
-}
-
-.sym-signal span {
-  display: inline-block;
-  width: 3px;
-  background: #5cb3ff;
-  border-radius: 1px;
-}
-
-.sym-signal span:nth-child(1) { height: 4px; }
-.sym-signal span:nth-child(2) { height: 6px; }
-.sym-signal span:nth-child(3) { height: 8px; }
-.sym-signal span:nth-child(4) { height: 11px; }
-
-.sym-net {
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 700;
-  margin-left: 5px;
-  color: #8cc9ff;
-  letter-spacing: 0.3px;
-}
-
-.sym-clock {
-  font-weight: 600;
-  font-size: 12px;
-  color: #eef5fc;
-}
-
-.sym-battery {
-  display: flex;
-  align-items: center;
-}
-
-.sym-bat-body {
-  width: 18px;
-  height: 9px;
-  border: 1px solid #9ab4ce;
-  border-radius: 2px;
-  padding: 1px;
-}
-
-.sym-bat-fill {
-  width: 85%;
-  height: 100%;
-  background: #5ce082;
-  border-radius: 1px;
-}
-
-.sym-bat-tip {
-  width: 2px;
-  height: 5px;
-  background: #9ab4ce;
-  border-radius: 0 1px 1px 0;
 }
 
 .sym-title-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 10px 7px;
-}
-
-.sym-title-badge {
-  background: linear-gradient(180deg, #3c8ce7 0%, #1d5ca8 100%);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid #6db2ff;
+  padding: 8px 12px;
 }
 
 .sym-title-text {
@@ -378,7 +296,7 @@ body.symbian-mode .symbian-shell {
 .sym-app-item.selected {
   background: linear-gradient(180deg, #2b6fb8 0%, #17467a 100%);
   border-color: #6ab4ff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 6px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .sym-app-list.grid-mode .sym-app-item {
@@ -435,17 +353,14 @@ body.symbian-mode .symbian-shell {
   color: #d6ebff;
 }
 
-.sym-app-list.grid-mode .sym-app-sub {
+.sym-app-list.grid-mode .sym-app-sub,
+.sym-app-list.grid-mode .sym-app-chevron {
   display: none;
 }
 
 .sym-app-chevron {
   font-size: 14px;
   color: #7ea7cf;
-}
-
-.sym-app-list.grid-mode .sym-app-chevron {
-  display: none;
 }
 
 /* Empty State */
@@ -488,7 +403,7 @@ body.symbian-mode .symbian-shell {
   font-size: 12px;
   line-height: 1.45;
   color: #96adc4;
-  max-width: 280px;
+  max-width: 260px;
   margin-bottom: 16px;
 }
 
@@ -504,32 +419,69 @@ body.symbian-mode .symbian-shell {
   touch-action: manipulation;
 }
 
-/* Running Emulator View */
+/* Running Emulator View: NO header, NO footer! */
+body.symbian-mode.app-running .symbian-shell {
+  max-width: 100%;
+  background: #000;
+}
+
+body.symbian-mode.app-running .sym-status-pane,
+body.symbian-mode.app-running .sym-softkey-bar {
+  display: none !important;
+}
+
 .sym-runner-view {
   background: #000;
   justify-content: space-between;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .sym-canvas-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   background: #000;
-  padding: 4px;
 }
 
 body.symbian-mode canvas#screen {
-  width: auto;
-  height: auto;
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: 3 / 4;
-  border: 1px solid #263445;
+  object-fit: contain;
+  border: none;
 }
 
-/* iOS / Touch Virtual Symbian Keypad */
+/* Minimal Touch-Only Keypad On/Off Button (Hidden on KaiOS/Feature Phones) */
+.sym-keypad-toggle {
+  display: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 15;
+  width: 32px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 22, 32, 0.55);
+  color: #e2edf8;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+body.touch-device .sym-keypad-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Touch Virtual Keypad (Only on iOS / Android; hidden on KaiOS/Feature Phones) */
 .sym-vpad {
   background: linear-gradient(180deg, #161f2b 0%, #0e141c 100%);
   border-top: 1px solid #2c3e52;
@@ -540,8 +492,15 @@ body.symbian-mode canvas#screen {
   flex-shrink: 0;
 }
 
-.sym-vpad.hidden {
-  display: none;
+.sym-vpad.hidden,
+body.keypad-device .sym-vpad,
+body.kaios-mode .sym-vpad {
+  display: none !important;
+}
+
+body.keypad-device .sym-keypad-toggle,
+body.kaios-mode .sym-keypad-toggle {
+  display: none !important;
 }
 
 .sym-vpad-top {
@@ -682,7 +641,7 @@ body.symbian-mode canvas#screen {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 10px;
+  padding: 10px;
   border-radius: 5px;
   font-size: 14px;
   color: #edf4fb;
@@ -789,7 +748,7 @@ body.symbian-mode canvas#screen {
   color: #7cc0ff;
 }
 
-/* Bottom Softkey Bar */
+/* Bottom Softkey Bar (Only on App List / Menus) */
 .sym-softkey-bar {
   display: flex;
   align-items: stretch;
@@ -831,11 +790,6 @@ body.symbian-mode canvas#screen {
 .sym-rsk {
   text-align: right;
   padding-right: 14px;
-}
-
-/* Compact KaiOS optimization */
-body.kaios-mode .sym-vpad {
-  display: none !important;
 }
 
 body.kaios-mode .sym-softkey {
