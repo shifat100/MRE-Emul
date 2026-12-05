@@ -59,23 +59,11 @@
     </div>
   </div>
 
-  <!-- Symbian S60 UI Shell (Auto on iOS / Mobile / KaiOS, or Toggleable on Desktop) -->
+  <!-- Symbian UI Shell -->
   <div class="symbian-shell" id="symbianShell">
-    <!-- Top Status Pane -->
+    <!-- Clean Title Bar (Only on App List, hidden during game run) -->
     <div class="sym-status-pane">
-      <div class="sym-status-top">
-        <div class="sym-signal" aria-hidden="true">
-          <span></span><span></span><span></span><span></span>
-          <em class="sym-net">MRE 3G</em>
-        </div>
-        <div class="sym-clock" id="symClock">12:00</div>
-        <div class="sym-battery" aria-hidden="true">
-          <div class="sym-bat-body"><div class="sym-bat-fill"></div></div>
-          <div class="sym-bat-tip"></div>
-        </div>
-      </div>
       <div class="sym-title-bar">
-        <span class="sym-title-badge">S60</span>
         <span class="sym-title-text" id="symTitle">Applications</span>
         <span class="sym-count-pill" id="symAppCount">0</span>
       </div>
@@ -89,14 +77,16 @@
         <div class="sym-empty-state" id="symEmptyState">
           <div class="sym-empty-icon">VXP</div>
           <div class="sym-empty-title">No Applications Installed</div>
-          <div class="sym-empty-desc">Tap "Install .vxp" below or open Options &gt; Install .vxp. Installed apps stay saved in IndexedDB.</div>
+          <div class="sym-empty-desc">Select a .vxp file to install it into IndexedDB.</div>
           <button type="button" class="sym-primary-btn" id="symEmptyInstallBtn">Install .vxp</button>
         </div>
       </div>
 
-      <!-- Running Emulator View -->
+      <!-- Running Emulator View (Pure Canvas on KaiOS/Feature Phone; Touch Keypad toggle on iOS/Android) -->
       <div class="sym-view sym-runner-view" id="symRunnerView">
-        <div class="sym-canvas-stage" id="symCanvasStage"></div>
+        <div class="sym-canvas-stage" id="symCanvasStage">
+          <button type="button" class="sym-keypad-toggle" id="symKeypadToggle" title="Toggle Keypad">&#9000;</button>
+        </div>
         <div class="sym-vpad" id="symVpad">
           <div class="sym-vpad-top">
             <div class="sym-vpad-side">
@@ -140,7 +130,7 @@
         </div>
       </div>
 
-      <!-- Symbian Modal Dialog (Details / Rename / Confirm / About) -->
+      <!-- Symbian Modal Dialog -->
       <div class="sym-dialog-backdrop" id="symDialogBackdrop">
         <div class="sym-dialog" id="symDialog">
           <div class="sym-dialog-title" id="symDialogTitle">Info</div>
@@ -150,11 +140,11 @@
       </div>
     </div>
 
-    <!-- Contextual Bottom Softkey Bar -->
+    <!-- Bottom Softkey Bar (Only on App List / Menus, hidden during game run) -->
     <div class="sym-softkey-bar">
       <button type="button" class="sym-softkey sym-lsk" id="symLskBtn">Options</button>
       <button type="button" class="sym-softkey sym-csk" id="symCskBtn">Open</button>
-      <button type="button" class="sym-softkey sym-rsk" id="symRskBtn">Exit</button>
+      <button type="button" class="sym-softkey sym-rsk" id="symRskBtn">About</button>
     </div>
   </div>
 
