@@ -3,12 +3,16 @@
 
   var ua = (navigator.userAgent || "").toUpperCase();
   var isKaiOS = (ua.indexOf("KAIOS") !== -1);
+  var isCloudPhone = (ua.indexOf("CLOUDPHONE") !== -1) ||
+    (ua.indexOf("CLOUDMOSA") !== -1) ||
+    (ua.indexOf("PUFFIN") !== -1);
   var isIOS = /IPAD|IPHONE|IPOD/.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var isAndroid = (ua.indexOf("ANDROID") !== -1);
-  var isTouchDevice = !isKaiOS && (isIOS || isAndroid);
-  var isCompact = isKaiOS || isTouchDevice || (window.innerWidth <= 600);
-  var isKeypadPhone = isKaiOS || (!isTouchDevice && isCompact);
+  var hasTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+  var isTouchDevice = !isKaiOS && !isCloudPhone && (isIOS || isAndroid) && hasTouch;
+  var isCompact = isKaiOS || isCloudPhone || isTouchDevice || (window.innerWidth <= 600);
+  var isKeypadPhone = isKaiOS || isCloudPhone || (!isTouchDevice && isCompact);
 
   var symbianActive = isCompact;
 
@@ -45,14 +49,75 @@
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  /* ================= Runtime Management ================= */
+  /* ================= History Back Guard (Cloud Phone RSK + Android/iOS Back) ================= */
+  var historyGuardActive = false;
+  var lastGameBackMs = 0;
+
+  function ensureHistoryGuard() {
+    if (historyGuardActive) return;
+    if (window.history && window.history.pushState) {
+      try {
+        window.history.pushState({ mremuGuard: true }, "");
+        historyGuardActive = true;
+      } catch (e) {}
+    }
+  }
+
+  /* ================= Runtime & Auto-Exit Detection ================= */
   var cachedUnifont = null;
   var emuRunning = false;
-  var historyPushedForGame = false;
+  var seenAppTruthy = false;
+  var seenRunningTruthy = false;
+  var exitHandled = false;
   var runtime = createRuntime();
 
+  function handleAppSelfExit() {
+    if (!emuRunning || exitHandled) return;
+    exitHandled = true;
+    resetRuntime();
+    if (symbianActive) {
+      showSymbianApps();
+    } else {
+      addBodyClass("no-app");
+    }
+  }
+
+  function runtimeLogBridge(msg) {
+    appendLog(msg);
+    if (emuRunning && (seenAppTruthy || seenRunningTruthy) && typeof msg === "string") {
+      if (/\bvm_exit_app\b|app\s*exited|program\s*exited/i.test(msg)) {
+        setTimeout(function () {
+          if (emuRunning && (!runtime.app || runtime.running === false || runtime.exited === true)) {
+            handleAppSelfExit();
+          }
+        }, 80);
+      }
+    }
+  }
+
+  function wrapExitHooks(rt) {
+    if (!rt) return;
+    rt.onExit = handleAppSelfExit;
+    rt.onAppExit = handleAppSelfExit;
+    rt.onStop = handleAppSelfExit;
+
+    var methodNames = ["exitApp", "vm_exit_app", "terminateApp", "quit"];
+    for (var i = 0; i < methodNames.length; i++) {
+      (function (mName) {
+        if (typeof rt[mName] === "function") {
+          var orig = rt[mName];
+          rt[mName] = function () {
+            var res = orig.apply(this, arguments);
+            setTimeout(handleAppSelfExit, 20);
+            return res;
+          };
+        }
+      })(methodNames[i]);
+    }
+  }
+
   function createRuntime() {
-    var rt = new MreRuntime(canvas, appendLog);
+    var rt = new MreRuntime(canvas, runtimeLogBridge);
     if (cachedUnifont) rt.unifontBin = cachedUnifont;
 
     rt.onFpsConfigLoaded = function (fps, mode) {
@@ -73,11 +138,15 @@
     rt.onFpsMeasure = function (actual, stats) {
       fpsReadout.textContent = actual + " fps" + (stats ? (" | " + stats) : "");
     };
+
+    wrapExitHooks(rt);
     return rt;
   }
 
   function resetRuntime() {
     emuRunning = false;
+    seenAppTruthy = false;
+    seenRunningTruthy = false;
     removeBodyClass("app-running");
     try {
       if (runtime && typeof runtime.stop === "function") runtime.stop();
@@ -92,25 +161,90 @@
 
   function launchBytes(uint8Bytes, fileName) {
     resetRuntime();
+    exitHandled = false;
     removeBodyClass("no-app");
     runtime.launch(uint8Bytes, fileName);
     emuRunning = true;
+    seenAppTruthy = !!runtime.app;
+    seenRunningTruthy = (runtime.running === true);
     if (symbianActive) {
       showSymbianRunner();
-      if (!historyPushedForGame && window.history && window.history.pushState) {
-        try {
-          window.history.pushState({ mremuRunning: true }, "");
-          historyPushedForGame = true;
-        } catch (e) {}
-      }
+      ensureHistoryGuard();
+    }
+  }
+
+  function checkRuntimeExited() {
+    if (!emuRunning) return;
+    if (runtime.app) seenAppTruthy = true;
+    if (runtime.running === true) seenRunningTruthy = true;
+
+    if (runtime.exited === true || runtime.isExited === true || runtime.stopped === true) {
+      handleAppSelfExit();
+      return;
+    }
+    if (seenAppTruthy && !runtime.app) {
+      handleAppSelfExit();
+      return;
+    }
+    if (seenRunningTruthy && runtime.running === false) {
+      handleAppSelfExit();
     }
   }
 
   window.addEventListener("popstate", function () {
-    if (emuRunning && symbianActive) {
-      historyPushedForGame = false;
-      resetRuntime();
-      showSymbianApps();
+    historyGuardActive = false;
+    if (!symbianActive) return;
+
+    if (activeDialog) {
+      var cancelAct = activeDialog.actions[activeDialog.actions.length - 1];
+      closeSymbianDialog();
+      if (cancelAct && cancelAct.action && activeDialog && activeDialog.actions.length > 1) {
+        cancelAct.action();
+      }
+      if (menuStack.length > 0 || currentScreen === "files" || currentScreen === "runner") {
+        ensureHistoryGuard();
+      }
+      return;
+    }
+
+    if (menuStack.length > 0) {
+      popMenu();
+      if (menuStack.length > 0 || currentScreen === "files" || currentScreen === "runner") {
+        ensureHistoryGuard();
+      }
+      return;
+    }
+
+    if (currentScreen === "files") {
+      if (vfsFolderParts.length > 0) {
+        vfsFolderParts.pop();
+        vfsSelectedIndex = 0;
+        renderSymFiles();
+        ensureHistoryGuard();
+      } else {
+        showSymbianApps();
+      }
+      return;
+    }
+
+    if (emuRunning && currentScreen === "runner") {
+      if (isKeypadPhone) {
+        // Cloud Phone Right Softkey = Window History Back!
+        // Single press sends RSK to game; rapid double press exits back to App List.
+        var now = Date.now();
+        if (now - lastGameBackMs < 650) {
+          lastGameBackMs = 0;
+          resetRuntime();
+          showSymbianApps();
+        } else {
+          lastGameBackMs = now;
+          pulseKey(MRE_CONST.VM_KEY_RIGHT_SOFTKEY);
+          ensureHistoryGuard();
+        }
+      } else {
+        resetRuntime();
+        showSymbianApps();
+      }
     }
   });
 
@@ -179,7 +313,6 @@
         appendLog("Installed to IndexedDB: " + record.name + " (" + record.fileName + ")");
         refreshInstalledApps(record.id, function () {
           if (symbianActive && !emuRunning) {
-            // Wait until the app list icon has completely loaded & painted before showing popup
             waitForListIconsAndThen(function () {
               var bodyHtml =
                 '<div class="sym-dialog-head">' +
@@ -482,7 +615,7 @@
   fpsCustom.oninput = applyUiFps;
   fpsMode.onchange = applyUiFps;
 
-  /* ================= Mouse & Touch Pen Input ================= */
+  /* ================= Mouse, Cloud Mouse & Touch Pen Input ================= */
   var penDown = false;
   function canvasPos(clientX, clientY) {
     var r = canvas.getBoundingClientRect();
@@ -694,6 +827,18 @@
   }
 
   /* ================= Symbian File Manager (D: / E: Drive) ================= */
+  var driveOrder = ["E", "D", "C"];
+
+  function switchDriveRelative(step) {
+    var pos = driveOrder.indexOf(vfsDrive);
+    if (pos === -1) pos = 0;
+    pos = (pos + step + driveOrder.length) % driveOrder.length;
+    vfsDrive = driveOrder[pos];
+    vfsFolderParts = [];
+    vfsSelectedIndex = 0;
+    renderSymFiles();
+  }
+
   for (var dti = 0; dti < symDriveTabs.length; dti++) {
     (function (tab) {
       tab.onclick = function () {
@@ -776,6 +921,11 @@
         symFileListEl.appendChild(row);
       })(i, vfsEntries[i]);
     }
+
+    var selFileEl = symFileListEl.children[vfsSelectedIndex];
+    if (selFileEl && selFileEl.scrollIntoView) {
+      try { selFileEl.scrollIntoView({ block: "nearest" }); } catch (e) {}
+    }
     updateSoftkeys();
   }
 
@@ -811,6 +961,7 @@
 
   function showSymbianFiles() {
     currentScreen = "files";
+    ensureHistoryGuard();
     removeBodyClass("app-running");
     symAppsView.className = "sym-view sym-apps-view";
     symFilesView.className = "sym-view sym-files-view active";
@@ -833,9 +984,9 @@
   /* ================= Contextual Softkeys & Cascading Menus ================= */
   function updateSoftkeys() {
     if (activeDialog) {
-      symLskBtn.textContent = "Select";
-      symCskBtn.textContent = "";
-      symRskBtn.textContent = "Cancel";
+      symLskBtn.textContent = activeDialog.actions[0] ? activeDialog.actions[0].label : "OK";
+      symCskBtn.textContent = "Select";
+      symRskBtn.textContent = activeDialog.actions.length > 1 ? activeDialog.actions[activeDialog.actions.length - 1].label : "Close";
       return;
     }
     if (menuStack.length > 0) {
@@ -847,13 +998,13 @@
     if (currentScreen === "files") {
       var selEntry = vfsEntries[vfsSelectedIndex];
       symLskBtn.textContent = "Options";
-      symCskBtn.textContent = (selEntry && selEntry.type === "folder") ? "Open" : "Upload";
+      symCskBtn.textContent = (selEntry && selEntry.type === "folder") ? "Open" : (selEntry ? "Manage" : "Upload");
       symRskBtn.textContent = vfsFolderParts.length > 0 ? "Up" : "Back";
       return;
     }
     symLskBtn.textContent = "Options";
     symCskBtn.textContent = installedApps.length > 0 ? "Open" : "Install";
-    symRskBtn.textContent = (!isTouchDevice && !isKaiOS) ? "Desktop" : "About";
+    symRskBtn.textContent = (!isTouchDevice && !isKaiOS && !isCloudPhone) ? "Desktop" : "About";
   }
 
   function buildAppsRootMenu() {
@@ -988,6 +1139,57 @@
     return { title: "Options", items: items };
   }
 
+  function promptRenameVfsEntry(entry) {
+    if (!entry || entry.type !== "file") return;
+    showSymbianDialog(
+      "Rename File",
+      'Enter new file name:<input type="text" id="symVfsRenameInp" value="' + escapeHtml(entry.name) + '">',
+      [
+        {
+          label: "Save",
+          primary: true,
+          action: function () {
+            var inp = document.getElementById("symVfsRenameInp");
+            var nn = inp ? inp.value : "";
+            var res = VfsDrive.renameFile(entry.key, nn, runtime);
+            if (!res.ok) showSymbianDialog("Error", escapeHtml(res.error), [{ label: "OK", primary: true }]);
+            renderSymFiles();
+          }
+        },
+        { label: "Cancel" }
+      ]
+    );
+  }
+
+  function promptDeleteVfsEntry(entry) {
+    if (!entry) return;
+    if (entry.type === "folder") {
+      showSymbianDialog("Delete Folder", "Delete folder <b>" + escapeHtml(entry.name) + "</b> and all files inside?", [
+        {
+          label: "Delete",
+          primary: true,
+          action: function () {
+            VfsDrive.deleteFolder(vfsDrive, vfsFolderParts, entry.name, runtime);
+            renderSymFiles();
+          }
+        },
+        { label: "Cancel" }
+      ]);
+    } else {
+      showSymbianDialog("Delete File", "Delete <b>" + escapeHtml(entry.name) + "</b>?", [
+        {
+          label: "Delete",
+          primary: true,
+          action: function () {
+            VfsDrive.deleteFile(entry.key, runtime);
+            renderSymFiles();
+          }
+        },
+        { label: "Cancel" }
+      ]);
+    }
+  }
+
   function buildFileManageSubmenu(entry) {
     if (!entry) return { title: "Manage", items: [] };
     if (entry.type === "folder") {
@@ -1005,20 +1207,7 @@
           },
           {
             label: "Delete Folder",
-            action: function () {
-              closeAllMenus();
-              showSymbianDialog("Delete Folder", "Delete folder <b>" + escapeHtml(entry.name) + "</b> and all files inside?", [
-                {
-                  label: "Delete",
-                  primary: true,
-                  action: function () {
-                    VfsDrive.deleteFolder(vfsDrive, vfsFolderParts, entry.name, runtime);
-                    renderSymFiles();
-                  }
-                },
-                { label: "Cancel" }
-              ]);
-            }
+            action: function () { closeAllMenus(); promptDeleteVfsEntry(entry); }
           }
         ]
       };
@@ -1040,27 +1229,7 @@
         },
         {
           label: "Rename",
-          action: function () {
-            closeAllMenus();
-            showSymbianDialog(
-              "Rename File",
-              'Enter new file name:<input type="text" id="symVfsRenameInp" value="' + escapeHtml(entry.name) + '">',
-              [
-                {
-                  label: "Save",
-                  primary: true,
-                  action: function () {
-                    var inp = document.getElementById("symVfsRenameInp");
-                    var nn = inp ? inp.value : "";
-                    var res = VfsDrive.renameFile(entry.key, nn, runtime);
-                    if (!res.ok) showSymbianDialog("Error", escapeHtml(res.error), [{ label: "OK", primary: true }]);
-                    renderSymFiles();
-                  }
-                },
-                { label: "Cancel" }
-              ]
-            );
-          }
+          action: function () { closeAllMenus(); promptRenameVfsEntry(entry); }
         },
         {
           label: "Download",
@@ -1068,24 +1237,7 @@
         },
         {
           label: "Delete",
-          action: function () {
-            closeAllMenus();
-            showSymbianDialog(
-              "Delete File",
-              "Delete <b>" + escapeHtml(entry.name) + "</b>?",
-              [
-                {
-                  label: "Delete",
-                  primary: true,
-                  action: function () {
-                    VfsDrive.deleteFile(entry.key, runtime);
-                    renderSymFiles();
-                  }
-                },
-                { label: "Cancel" }
-              ]
-            );
-          }
+          action: function () { closeAllMenus(); promptDeleteVfsEntry(entry); }
         }
       ]
     };
@@ -1156,6 +1308,7 @@
   function openMenu(menuDef) {
     menuDef.activeIndex = 0;
     menuStack.push(menuDef);
+    ensureHistoryGuard();
     renderCurrentMenu();
   }
 
@@ -1170,6 +1323,14 @@
     menuStack = [];
     symMenuBackdrop.className = "sym-menu-backdrop";
     updateSoftkeys();
+  }
+
+  function activateMenuItem(cur, idx) {
+    var item = cur.items[idx];
+    if (!item || item.disabled) return;
+    cur.activeIndex = idx;
+    if (item.submenu) openMenu(item.submenu());
+    else if (item.action) item.action();
   }
 
   function renderCurrentMenu() {
@@ -1188,9 +1349,18 @@
         if (item.disabled) cls += " disabled";
         row.className = cls;
 
+        var left = document.createElement("span");
+        left.className = "sym-menu-left";
+        if (idx < 9) {
+          var num = document.createElement("span");
+          num.className = "sym-menu-num";
+          num.textContent = String(idx + 1);
+          left.appendChild(num);
+        }
         var lbl = document.createElement("span");
         lbl.textContent = item.label;
-        row.appendChild(lbl);
+        left.appendChild(lbl);
+        row.appendChild(left);
 
         var badge = document.createElement("span");
         badge.className = "sym-menu-badge";
@@ -1200,10 +1370,7 @@
 
         row.onclick = function (ev) {
           ev.stopPropagation();
-          if (item.disabled) return;
-          cur.activeIndex = idx;
-          if (item.submenu) openMenu(item.submenu());
-          else if (item.action) item.action();
+          activateMenuItem(cur, idx);
         };
 
         symMenuItemsEl.appendChild(row);
@@ -1211,6 +1378,10 @@
     }
 
     symMenuBackdrop.className = "sym-menu-backdrop open";
+    var actEl = symMenuItemsEl.children[cur.activeIndex];
+    if (actEl && actEl.scrollIntoView) {
+      try { actEl.scrollIntoView({ block: "nearest" }); } catch (e) {}
+    }
     updateSoftkeys();
   }
 
@@ -1218,15 +1389,35 @@
     if (e.target === symMenuBackdrop) closeAllMenus();
   };
 
-  /* ================= Symbian Dialogs ================= */
+  /* ================= Symbian Dialogs (Full Keyboard + Touch Support) ================= */
+  function renderDialogButtonFocus() {
+    if (!activeDialog) return;
+    var btns = symDialogActions.querySelectorAll("button");
+    for (var i = 0; i < btns.length; i++) {
+      if (i === activeDialog.focusIndex) addBtnClass(btns[i], "focused");
+      else removeBtnClass(btns[i], "focused");
+    }
+  }
+
+  function addBtnClass(el, cls) {
+    if ((" " + el.className + " ").indexOf(" " + cls + " ") === -1) {
+      el.className = (el.className + " " + cls).replace(/^\s+|\s+$/g, "");
+    }
+  }
+  function removeBtnClass(el, cls) {
+    var re = new RegExp("(^|\\s)" + cls + "(?=\\s|$)", "g");
+    el.className = el.className.replace(re, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+  }
+
   function showSymbianDialog(title, bodyHtml, actions) {
-    activeDialog = { actions: actions || [] };
+    activeDialog = { actions: actions || [], focusIndex: 0 };
+    ensureHistoryGuard();
     symDialogTitle.textContent = title;
     symDialogBody.innerHTML = bodyHtml;
     symDialogActions.innerHTML = "";
 
     for (var i = 0; i < activeDialog.actions.length; i++) {
-      (function (act) {
+      (function (idx, act) {
         var btn = document.createElement("button");
         btn.type = "button";
         btn.textContent = act.label;
@@ -1236,10 +1427,28 @@
           if (act.action) act.action();
         };
         symDialogActions.appendChild(btn);
-      })(activeDialog.actions[i]);
+      })(i, activeDialog.actions[i]);
     }
     symDialogBackdrop.className = "sym-dialog-backdrop open";
+    renderDialogButtonFocus();
     updateSoftkeys();
+
+    var textInp = symDialogBody.querySelector("input[type='text']");
+    if (textInp) {
+      setTimeout(function () {
+        try { textInp.focus(); textInp.select(); } catch (e) {}
+      }, 30);
+    }
+  }
+
+  function triggerDialogAction(idx) {
+    if (!activeDialog || !activeDialog.actions[idx]) {
+      closeSymbianDialog();
+      return;
+    }
+    var fn = activeDialog.actions[idx].action;
+    closeSymbianDialog();
+    if (fn) fn();
   }
 
   function closeSymbianDialog() {
@@ -1302,7 +1511,7 @@
   function showAboutDialog() {
     showSymbianDialog(
       "MREmu",
-      "MREmu ES5 Runtime<br>Apps are stored in IndexedDB. Virtual D:/E: drive files are synced with MRE VFS.",
+      "MREmu ES5 Runtime<br>Apps are stored in IndexedDB. Virtual D:/E: drive files work inside MRE apps.<br><small style='color:#9cb4cc'>Tip: Press 1-9 in Options menus, Double-Back / EndCall to exit running app.</small>",
       [{ label: "OK", primary: true }]
     );
   }
@@ -1310,20 +1519,12 @@
   /* ================= Softkey & Virtual Keypad Events ================= */
   symLskBtn.onclick = function () {
     if (activeDialog) {
-      if (activeDialog.actions[0]) {
-        var fn = activeDialog.actions[0].action;
-        closeSymbianDialog();
-        if (fn) fn();
-      }
+      triggerDialogAction(0);
       return;
     }
     if (menuStack.length > 0) {
       var cur = menuStack[menuStack.length - 1];
-      var item = cur.items[cur.activeIndex];
-      if (item && !item.disabled) {
-        if (item.submenu) openMenu(item.submenu());
-        else if (item.action) item.action();
-      }
+      activateMenuItem(cur, cur.activeIndex);
       return;
     }
     if (currentScreen === "files") openMenu(buildFilesRootMenu());
@@ -1331,7 +1532,10 @@
   };
 
   symCskBtn.onclick = function () {
-    if (activeDialog) return;
+    if (activeDialog) {
+      triggerDialogAction(activeDialog.focusIndex || 0);
+      return;
+    }
     if (menuStack.length > 0) { symLskBtn.onclick(); return; }
     if (currentScreen === "files") {
       var selEntry = vfsEntries[vfsSelectedIndex];
@@ -1339,6 +1543,8 @@
         vfsFolderParts.push(selEntry.name);
         vfsSelectedIndex = 0;
         renderSymFiles();
+      } else if (selEntry && selEntry.type === "file") {
+        openMenu(buildFileManageSubmenu(selEntry));
       } else {
         triggerVfsUpload();
       }
@@ -1349,7 +1555,11 @@
   };
 
   symRskBtn.onclick = function () {
-    if (activeDialog) { closeSymbianDialog(); return; }
+    if (activeDialog) {
+      var lastIdx = activeDialog.actions.length - 1;
+      triggerDialogAction(lastIdx);
+      return;
+    }
     if (menuStack.length > 0) { popMenu(); return; }
     if (currentScreen === "files") {
       if (vfsFolderParts.length > 0) {
@@ -1361,7 +1571,7 @@
       }
       return;
     }
-    if (!isTouchDevice && !isKaiOS) {
+    if (!isTouchDevice && !isKaiOS && !isCloudPhone) {
       symbianActive = false;
       syncCanvasLocation();
     } else {
@@ -1388,6 +1598,14 @@
     "7": MRE_CONST.VM_KEY_NUM7, "8": MRE_CONST.VM_KEY_NUM8, "9": MRE_CONST.VM_KEY_NUM9,
     "*": MRE_CONST.VM_KEY_STAR, "0": MRE_CONST.VM_KEY_NUM0, "#": MRE_CONST.VM_KEY_POUND
   };
+
+  function pulseKey(code) {
+    if (!emuRunning) return;
+    runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, code);
+    setTimeout(function () {
+      if (emuRunning) runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, code);
+    }, 65);
+  }
 
   var hwBtns = document.querySelectorAll("#symVpad [data-key]");
   for (var hi = 0; hi < hwBtns.length; hi++) {
@@ -1416,7 +1634,7 @@
     })(hwBtns[hi]);
   }
 
-  /* ================= Physical Keyboard Mapping ================= */
+  /* ================= Physical & T9 Keyboard Mapping ================= */
   var namedKeys = {
     "ArrowUp": MRE_CONST.VM_KEY_UP,
     "ArrowDown": MRE_CONST.VM_KEY_DOWN,
@@ -1424,7 +1642,9 @@
     "ArrowRight": MRE_CONST.VM_KEY_RIGHT,
     "Enter": MRE_CONST.VM_KEY_OK,
     "SoftLeft": MRE_CONST.VM_KEY_LEFT_SOFTKEY,
+    "F1": MRE_CONST.VM_KEY_LEFT_SOFTKEY,
     "SoftRight": MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
+    "F2": MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
     "Backspace": MRE_CONST.VM_KEY_CLEAR,
     "Clear": MRE_CONST.VM_KEY_CLEAR,
     "Escape": MRE_CONST.VM_KEY_BACK,
@@ -1440,8 +1660,9 @@
     38: MRE_CONST.VM_KEY_UP, 40: MRE_CONST.VM_KEY_DOWN,
     37: MRE_CONST.VM_KEY_LEFT, 39: MRE_CONST.VM_KEY_RIGHT,
     13: MRE_CONST.VM_KEY_OK, 8: MRE_CONST.VM_KEY_CLEAR,
-    27: MRE_CONST.VM_KEY_BACK, 191: MRE_CONST.VM_KEY_LEFT_SOFTKEY,
-    16: MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
+    27: MRE_CONST.VM_KEY_BACK,
+    112: MRE_CONST.VM_KEY_LEFT_SOFTKEY, 191: MRE_CONST.VM_KEY_LEFT_SOFTKEY,
+    113: MRE_CONST.VM_KEY_RIGHT_SOFTKEY, 16: MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
     48: MRE_CONST.VM_KEY_NUM0, 49: MRE_CONST.VM_KEY_NUM1, 50: MRE_CONST.VM_KEY_NUM2,
     51: MRE_CONST.VM_KEY_NUM3, 52: MRE_CONST.VM_KEY_NUM4, 53: MRE_CONST.VM_KEY_NUM5,
     54: MRE_CONST.VM_KEY_NUM6, 55: MRE_CONST.VM_KEY_NUM7, 56: MRE_CONST.VM_KEY_NUM8,
@@ -1457,11 +1678,76 @@
     return codeKeys[e.keyCode];
   }
 
+  function isLskEvent(e) {
+    return e.key === "SoftLeft" || e.key === "F1" || e.keyCode === 112;
+  }
+
+  function isRskEvent(e) {
+    return e.key === "SoftRight" || e.key === "F2" || e.key === "BrowserBack" || e.key === "GoBack" || e.keyCode === 113;
+  }
+
   window.onkeydown = function (e) {
-    if (activeDialog) {
-      if (e.key === "Escape") { e.preventDefault(); closeSymbianDialog(); }
+    if (deskVfsBackdrop.className.indexOf("open") !== -1 && e.key === "Escape") {
+      e.preventDefault();
+      deskVfsBackdrop.className = "desk-vfs-backdrop";
       return;
     }
+
+    // 1. Active Symbian Dialog (Works with T9, D-Pad & Softkeys even when input field is inside!)
+    if (symbianActive && activeDialog) {
+      var textInp = symDialogBody.querySelector("input[type='text']");
+      var inpFocused = textInp && document.activeElement === textInp;
+
+      if (isLskEvent(e)) {
+        e.preventDefault();
+        triggerDialogAction(0);
+        return;
+      }
+      if (isRskEvent(e) || e.key === "Escape") {
+        e.preventDefault();
+        triggerDialogAction(activeDialog.actions.length - 1);
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        triggerDialogAction(inpFocused ? 0 : (activeDialog.focusIndex || 0));
+        return;
+      }
+      if (inpFocused) {
+        if (e.key === "ArrowDown" && activeDialog.actions.length > 0) {
+          e.preventDefault();
+          textInp.blur();
+          renderDialogButtonFocus();
+        }
+        return; // Allow normal T9 typing / Backspace inside text input
+      }
+
+      if (e.key === "ArrowUp" && textInp) {
+        e.preventDefault();
+        textInp.focus();
+        return;
+      }
+      if (e.key === "ArrowLeft" || e.key === "4") {
+        e.preventDefault();
+        activeDialog.focusIndex = (activeDialog.focusIndex - 1 + activeDialog.actions.length) % activeDialog.actions.length;
+        renderDialogButtonFocus();
+        return;
+      }
+      if (e.key === "ArrowRight" || e.key === "6") {
+        e.preventDefault();
+        activeDialog.focusIndex = (activeDialog.focusIndex + 1) % activeDialog.actions.length;
+        renderDialogButtonFocus();
+        return;
+      }
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        triggerDialogAction(activeDialog.actions.length - 1);
+        return;
+      }
+      return;
+    }
+
+    // 2. Active Symbian Options Menu / Submenu (D-Pad + T9 1-9 Shortcuts)
     if (symbianActive && menuStack.length > 0) {
       var cur = menuStack[menuStack.length - 1];
       if (e.key === "ArrowUp") {
@@ -1472,51 +1758,130 @@
         e.preventDefault();
         cur.activeIndex = (cur.activeIndex + 1) % cur.items.length;
         renderCurrentMenu();
-      } else if (e.key === "Enter" || e.key === "SoftLeft" || e.key === "ArrowRight") {
+      } else if (e.key === "Enter" || isLskEvent(e) || e.key === "ArrowRight") {
         e.preventDefault();
-        symLskBtn.onclick();
-      } else if (e.key === "Escape" || e.key === "SoftRight" || e.key === "ArrowLeft") {
+        activateMenuItem(cur, cur.activeIndex);
+      } else if (e.key === "Escape" || isRskEvent(e) || e.key === "ArrowLeft" || e.key === "Backspace") {
         e.preventDefault();
         popMenu();
+      } else if (/^[1-9]$/.test(e.key)) {
+        var numIdx = parseInt(e.key, 10) - 1;
+        if (numIdx < cur.items.length && !cur.items[numIdx].disabled) {
+          e.preventDefault();
+          activateMenuItem(cur, numIdx);
+        }
       }
       return;
     }
+
+    // 3. Symbian Applications List (D-Pad + T9 2/4/5/6/8 + Softkeys)
     if (symbianActive && currentScreen === "apps") {
-      if (e.key === "SoftLeft") { e.preventDefault(); symLskBtn.onclick(); return; }
-      if (e.key === "SoftRight" || e.key === "Escape") { e.preventDefault(); symRskBtn.onclick(); return; }
-      if (e.key === "ArrowUp" && installedApps.length) {
+      if (isLskEvent(e)) { e.preventDefault(); symLskBtn.onclick(); return; }
+      if (isRskEvent(e) || e.key === "Escape") { e.preventDefault(); symRskBtn.onclick(); return; }
+      if ((e.key === "ArrowUp" || e.key === "2") && installedApps.length) {
+        e.preventDefault();
+        var stepUp = (viewMode === "grid") ? 3 : 1;
+        selectedIndex = (selectedIndex - stepUp + installedApps.length) % installedApps.length;
+        renderAppList();
+        return;
+      }
+      if ((e.key === "ArrowDown" || e.key === "8") && installedApps.length) {
+        e.preventDefault();
+        var stepDn = (viewMode === "grid") ? 3 : 1;
+        selectedIndex = (selectedIndex + stepDn) % installedApps.length;
+        renderAppList();
+        return;
+      }
+      if ((e.key === "ArrowLeft" || e.key === "4") && installedApps.length) {
         e.preventDefault();
         selectedIndex = (selectedIndex - 1 + installedApps.length) % installedApps.length;
         renderAppList();
         return;
       }
-      if (e.key === "ArrowDown" && installedApps.length) {
+      if ((e.key === "ArrowRight" || e.key === "6") && installedApps.length) {
         e.preventDefault();
         selectedIndex = (selectedIndex + 1) % installedApps.length;
         renderAppList();
         return;
       }
-      if (e.key === "Enter") { e.preventDefault(); symCskBtn.onclick(); return; }
+      if (e.key === "Enter" || e.key === "5") {
+        e.preventDefault();
+        symCskBtn.onclick();
+        return;
+      }
+      if (e.key === "*") {
+        e.preventDefault();
+        showSymbianFiles();
+        return;
+      }
+      if (e.key === "#") {
+        e.preventDefault();
+        viewMode = (viewMode === "list") ? "grid" : "list";
+        renderAppList();
+        return;
+      }
+      return;
     }
+
+    // 4. Symbian File Manager (D: / E: Drive) — Full T9 + D-Pad Control
     if (symbianActive && currentScreen === "files") {
-      if (e.key === "SoftLeft") { e.preventDefault(); symLskBtn.onclick(); return; }
-      if (e.key === "SoftRight" || e.key === "Escape") { e.preventDefault(); symRskBtn.onclick(); return; }
-      if (e.key === "ArrowUp" && vfsEntries.length) {
+      if (isLskEvent(e)) { e.preventDefault(); symLskBtn.onclick(); return; }
+      if (isRskEvent(e) || e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); symRskBtn.onclick(); return; }
+      if ((e.key === "ArrowUp" || e.key === "2") && vfsEntries.length) {
         e.preventDefault();
         vfsSelectedIndex = (vfsSelectedIndex - 1 + vfsEntries.length) % vfsEntries.length;
         renderSymFiles();
         return;
       }
-      if (e.key === "ArrowDown" && vfsEntries.length) {
+      if ((e.key === "ArrowDown" || e.key === "8") && vfsEntries.length) {
         e.preventDefault();
         vfsSelectedIndex = (vfsSelectedIndex + 1) % vfsEntries.length;
         renderSymFiles();
         return;
       }
-      if (e.key === "Enter") { e.preventDefault(); symCskBtn.onclick(); return; }
+      if (e.key === "ArrowLeft" || e.key === "4") {
+        e.preventDefault();
+        switchDriveRelative(-1);
+        return;
+      }
+      if (e.key === "ArrowRight" || e.key === "6") {
+        e.preventDefault();
+        switchDriveRelative(1);
+        return;
+      }
+      if (e.key === "1") { e.preventDefault(); vfsDrive = "E"; vfsFolderParts = []; vfsSelectedIndex = 0; renderSymFiles(); return; }
+      if (e.key === "2") { e.preventDefault(); vfsDrive = "D"; vfsFolderParts = []; vfsSelectedIndex = 0; renderSymFiles(); return; }
+      if (e.key === "3") { e.preventDefault(); vfsDrive = "C"; vfsFolderParts = []; vfsSelectedIndex = 0; renderSymFiles(); return; }
+      if (e.key === "0") { e.preventDefault(); triggerVfsUpload(); return; }
+      if (e.key === "#") {
+        e.preventDefault();
+        if (vfsEntries[vfsSelectedIndex] && vfsEntries[vfsSelectedIndex].type === "file") {
+          promptRenameVfsEntry(vfsEntries[vfsSelectedIndex]);
+        }
+        return;
+      }
+      if (e.key === "*") {
+        e.preventDefault();
+        if (vfsEntries[vfsSelectedIndex]) promptDeleteVfsEntry(vfsEntries[vfsSelectedIndex]);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "5") {
+        e.preventDefault();
+        symCskBtn.onclick();
+        return;
+      }
+      return;
     }
 
+    // 5. Running MRE Game / App
     if (!emuRunning) return;
+
+    if (e.key === "EndCall" || e.key === "Home") {
+      e.preventDefault();
+      handleAppSelfExit();
+      return;
+    }
+
     var k = resolveKey(e);
     if (k !== undefined) {
       e.preventDefault();
@@ -1550,6 +1915,7 @@
       } else {
         runtime.tick();
       }
+      checkRuntimeExited();
     }
     if (fps > 60) {
       setTimeout(emuLoop, Math.max(4, Math.floor(1000 / fps)));
