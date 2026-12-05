@@ -1,5 +1,12 @@
 /* Pure ES5 ARM + Thumb Basic-Block JIT / Dynarec for MREmu */
 (function (global) {
+  var jitSupported = false;
+  try {
+    jitSupported = (new Function("return 1;")() === 1);
+  } catch (e) {
+    jitSupported = false;
+  }
+
   var imulFast = Math.imul || function (a, b) {
     var ah = (a >>> 16) & 0xFFFF, al = a & 0xFFFF;
     var bh = (b >>> 16) & 0xFFFF, bl = b & 0xFFFF;
@@ -115,8 +122,9 @@
         rs = ((insn >>> 3) & 7) | (h2 << 3); rd = (insn & 7) | (h1 << 3);
         var srcE = (rs === 15) ? String((pc + 4) >>> 0) : ("r[" + rs + "]");
         if (f5Op === 3) {
+          lines.push("t=" + srcE + ";");
           if (h1) lines.push("r[14]=" + ((nextPC | 1) >>> 0) + ";");
-          lines.push("cpu.writePC(" + srcE + ",true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;");
+          lines.push("cpu.writePC(t,true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;");
           count++; fallthroughPC = null; break;
         } else if (f5Op === 0) {
           var dstE = (rd === 15) ? String((pc + 4) >>> 0) : ("r[" + rd + "]");
@@ -315,7 +323,7 @@
       if ((op & 0x0FFFFFD0) === 0x012FFF10) {
         var bRm = op & 0xF, bLink = (op & 0x20) !== 0;
         var bTarget = (bRm === 15) ? String((pc + 8) >>> 0) : ("r[" + bRm + "]");
-        var bxCode = (bLink ? ("r[14]=" + nextPC + ";") : "") + "cpu.writePC(" + bTarget + ",true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;";
+        var bxCode = "t=" + bTarget + ";" + (bLink ? ("r[14]=" + nextPC + ";") : "") + "cpu.writePC(t,true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;";
         if (cStr) { lines.push("if(" + cStr + "){" + bxCode + "}"); pc = nextPC; count++; fallthroughPC = pc; continue; }
         lines.push(bxCode); count++; fallthroughPC = null; break;
       }
@@ -325,14 +333,12 @@
       var mayWritePCCond = false;
 
       if ((op & 0x0FC000F0) === 0x00000090) {
-        /* MUL / MLA */
         var acc = (op >>> 21) & 1, sM = (op >>> 20) & 1, rdM = (op >>> 16) & 0xF, rnM = (op >>> 12) & 0xF, rsM = (op >>> 8) & 0xF, rmM = op & 0xF;
         var mExp = "imul(r[" + rmM + "]|0,r[" + rsM + "]|0)";
         if (acc) mExp = "(" + mExp + "+(r[" + rnM + "]|0))";
         if (sM) insnLines.push(emitNZ(mExp) + "r[" + rdM + "]=t;");
         else insnLines.push("r[" + rdM + "]=(" + mExp + ")>>>0;");
       } else if ((op & 0x0F8000F0) === 0x00800090 && ((op >>> 21) & 1) === 0 && ((op >>> 20) & 1) === 0) {
-        /* Fast UMULL / SMULL (S=0, acc=0) */
         var signedL = (op >>> 22) & 1, rdHi = (op >>> 16) & 0xF, rdLo = (op >>> 12) & 0xF, rsL = (op >>> 8) & 0xF, rmL = op & 0xF;
         if (signedL) {
           insnLines.push("{var ma=r[" + rmL + "]|0,mb=r[" + rsL + "]|0,neg=(ma<0)!==(mb<0),ua2=ma<0?((-ma)>>>0):(ma>>>0),ub2=mb<0?((-mb)>>>0):(mb>>>0),a0=ua2&65535,a1=ua2>>>16,b0=ub2&65535,b1=ub2>>>16,p00=a0*b0,p01=a0*b1,p10=a1*b0,p11=a1*b1,mid=(p00>>>16)+(p01&65535)+(p10&65535),lo=((p00&65535)|((mid&65535)<<16))>>>0,hi=(p11+(p01>>>16)+(p10>>>16)+(mid>>>16))>>>0;if(neg&&(lo!==0||hi!==0)){lo=((~lo)+1)>>>0;hi=((~hi)+(lo===0?1:0))>>>0;}r[" + rdLo + "]=lo;r[" + rdHi + "]=hi;}");
@@ -340,10 +346,8 @@
           insnLines.push("{var ua2=r[" + rmL + "]>>>0,ub2=r[" + rsL + "]>>>0,a0=ua2&65535,a1=ua2>>>16,b0=ub2&65535,b1=ub2>>>16,p00=a0*b0,p01=a0*b1,p10=a1*b0,p11=a1*b1,mid=(p00>>>16)+(p01&65535)+(p10&65535);r[" + rdLo + "]=((p00&65535)|((mid&65535)<<16))>>>0;r[" + rdHi + "]=(p11+(p01>>>16)+(p10>>>16)+(mid>>>16))>>>0;}");
         }
       } else if ((op & 0x0E1000D0) === 0x000000D0) {
-        /* LDRD/STRD fallback */
         insnLines.push("cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;cpu.stepArm(" + pc + "," + op + ");N=cpu.flagN;Z=cpu.flagZ;C=cpu.flagC;V=cpu.flagV;");
       } else if (bits27_25 === 0 && (op & 0x90) === 0x90 && (op & 0x60) !== 0) {
-        /* Halfword / Signed byte */
         var hP = (op >>> 24) & 1, hU = (op >>> 23) & 1, hI = (op >>> 22) & 1, hW = (op >>> 21) & 1, hL = (op >>> 20) & 1;
         var hRn = (op >>> 16) & 0xF, hRd = (op >>> 12) & 0xF, hSH = (op >>> 5) & 3, hRm = op & 0xF;
         if (hRd === 15) {
@@ -363,8 +367,7 @@
           }
           if ((!hP || hW) && hRn !== 15 && !(hL && hRd === hRn)) insnLines.push("r[" + hRn + "]=s;");
         }
-      } else if ((bits27_25 === 0 || bits27_25 === 1) && (op & 0x0F900010) !== 0x01000000 && (op & 0x0F900090) !== 0x01000080 && (op & 0x0F900FF0) !== 0x01000050 && (op & 0x0FFF0FF0) !== 0x016F0F10 && (op & 0x0FB00FF0) !== 0x01000090 && (op & 0x0FC000F0) !== 0x00000090 && (op & 0x0F8000F0) !== 0x00800090) {
-        /* Data Processing */
+      } else if ((bits27_25 === 0 || bits27_25 === 1) && (op & 0x0F900010) !== 0x01000000 && (op & 0x0FB00000) !== 0x03200000 && (op & 0x0F900090) !== 0x01000080 && (op & 0x0F900FF0) !== 0x01000050 && (op & 0x0FFF0FF0) !== 0x016F0F10 && (op & 0x0FB00FF0) !== 0x01000090 && (op & 0x0FC000F0) !== 0x00000090 && (op & 0x0F8000F0) !== 0x00800090) {
         var dpI = (op >>> 25) & 1, opcode = (op >>> 21) & 0xF, dpS = (op >>> 20) & 1, dpRn = (op >>> 16) & 0xF, dpRd = (op >>> 12) & 0xF;
         if (dpRd === 15 && dpS) {
           insnLines.push("cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;cpu.stepArm(" + pc + "," + op + ");N=cpu.flagN;Z=cpu.flagZ;C=cpu.flagC;V=cpu.flagV;cycles+=" + (count + 1) + ";return cycles;");
@@ -424,7 +427,6 @@
           }
         }
       } else if (bits27_25 === 2 || bits27_25 === 3) {
-        /* Single Data Transfer */
         var lP = (op >>> 24) & 1, lU = (op >>> 23) & 1, lB = (op >>> 22) & 1, lW = (op >>> 21) & 1, lL = (op >>> 20) & 1;
         var lRn = (op >>> 16) & 0xF, lRd = (op >>> 12) & 0xF;
         if (lRd === 15 && lL) {
@@ -453,7 +455,6 @@
           if ((!lP || lW) && lRn !== 15 && !(lL && lRd === lRn)) insnLines.push("r[" + lRn + "]=s;");
         }
       } else if (bits27_25 === 4) {
-        /* LDM / STM */
         var mP = (op >>> 24) & 1, mU = (op >>> 23) & 1, mW = (op >>> 21) & 1, mL = (op >>> 20) & 1;
         var mRn = (op >>> 16) & 0xF, rlM = op & 0xFFFF, mCnt = 0, mi;
         for (mi = 0; mi < 16; mi++) if ((rlM >>> mi) & 1) mCnt++;
@@ -475,7 +476,6 @@
           if (mW && !(mL && ((rlM >>> mRn) & 1))) insnLines.push("r[" + mRn + "]=(s+" + wbOff + ")>>>0;");
         }
       } else {
-        /* Fallback for rare ARM ops */
         insnLines.push("cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;cpu.stepArm(" + pc + "," + op + ");N=cpu.flagN;Z=cpu.flagZ;C=cpu.flagC;V=cpu.flagV;");
       }
 
@@ -512,7 +512,6 @@
     return fn;
   }
 
-  /* Hook into MreRuntime.launch to clear JIT cache */
   var prevLaunchJit = MreRuntime.prototype.launch;
   MreRuntime.prototype.launch = function (fileBytes, filename) {
     this.cpu.jitArm = {};
@@ -520,11 +519,12 @@
     prevLaunchJit.call(this, fileBytes, filename);
   };
 
-  /* Replace runCpu with Basic-Block JIT Execution Loop */
+  ArmCpu.prototype.jitSupported = jitSupported;
+  ArmCpu.prototype.useJit = jitSupported;
+
   ArmCpu.prototype.runCpu = function (entry, args, maxCycles) {
     args = args || [];
     maxCycles = maxCycles || 50000000;
-    if (!this.jitArm) { this.jitArm = {}; this.jitThumb = {}; }
     var r = this.r, mem = this.mem, u8 = mem.u8, u16 = mem.u16, u32 = mem.u32, msz = mem.size;
     var i;
     for (i = 0; i < args.length && i < 4; i++) r[i] = args[i] >>> 0;
@@ -542,37 +542,74 @@
     var endC = startCycles + maxCycles;
     var stubStart = this.stubStart, stubEnd = this.stubEnd;
     var idlePC = this.idleAddr & ~1, stubHandler = this.stubHandler;
-    var jitArm = this.jitArm, jitThumb = this.jitThumb;
 
-    while (this.runDepth >= myDepth && this.cycles < endC) {
-      var pc = r[15] >>> 0;
-      if (pc < 0x1000) {
-        this.dumpState("CPU ERROR: Jump to low/NULL address");
-        this.runDepth = myDepth - 1;
-        break;
-      }
-      if (pc >= stubStart && pc < stubEnd) {
-        if (pc === idlePC) { this.runDepth = myDepth - 1; break; }
-        if (stubHandler) stubHandler(pc);
-        this.writePC(r[14], true);
-        continue;
-      }
-      if (this.flagT) {
-        if (u16 && (pc & 1) === 0 && pc + 1 < msz && u16[pc >>> 1] === 0xE7FE) {
-          this.dumpState("CPU halted on infinite B . loop");
+    if (this.useJit && jitSupported) {
+      if (!this.jitArm) { this.jitArm = {}; this.jitThumb = {}; }
+      var jitArm = this.jitArm, jitThumb = this.jitThumb;
+      while (this.runDepth >= myDepth && this.cycles < endC) {
+        var pc = r[15] >>> 0;
+        if (pc < 0x1000) {
+          this.dumpState("CPU ERROR: Jump to low/NULL address");
           this.runDepth = myDepth - 1;
           break;
         }
-        var tFn = jitThumb[pc] || compileThumbBlock(this, pc);
-        this.cycles = tFn(this, r, u8, u16, u32, msz, mem, this.cycles, endC, imulFast);
-      } else {
-        if (u32 && (pc & 3) === 0 && pc + 3 < msz && u32[pc >>> 2] === 0xEAFFFFFE) {
-          this.dumpState("CPU halted on infinite B . loop");
+        if (pc >= stubStart && pc < stubEnd) {
+          if (pc === idlePC) { this.runDepth = myDepth - 1; break; }
+          if (stubHandler) stubHandler(pc);
+          this.writePC(r[14], true);
+          continue;
+        }
+        if (this.flagT) {
+          if (u16 && (pc & 1) === 0 && pc + 1 < msz && u16[pc >>> 1] === 0xE7FE) {
+            this.dumpState("CPU halted on infinite B . loop");
+            this.runDepth = myDepth - 1;
+            break;
+          }
+          var tFn = jitThumb[pc] || compileThumbBlock(this, pc);
+          this.cycles = tFn(this, r, u8, u16, u32, msz, mem, this.cycles, endC, imulFast);
+        } else {
+          if (u32 && (pc & 3) === 0 && pc + 3 < msz && u32[pc >>> 2] === 0xEAFFFFFE) {
+            this.dumpState("CPU halted on infinite B . loop");
+            this.runDepth = myDepth - 1;
+            break;
+          }
+          var aFn = jitArm[pc] || compileArmBlock(this, pc);
+          this.cycles = aFn(this, r, u8, u16, u32, msz, mem, this.cycles, endC, imulFast);
+        }
+      }
+    } else {
+      while (this.runDepth >= myDepth && (this.cycles - startCycles) < maxCycles) {
+        var ipc = r[15] >>> 0;
+        if (ipc < 0x1000) {
+          this.dumpState("CPU ERROR: Jump to low/NULL address");
           this.runDepth = myDepth - 1;
           break;
         }
-        var aFn = jitArm[pc] || compileArmBlock(this, pc);
-        this.cycles = aFn(this, r, u8, u16, u32, msz, mem, this.cycles, endC, imulFast);
+        if (ipc >= stubStart && ipc < stubEnd) {
+          if (ipc === idlePC) { this.runDepth = myDepth - 1; break; }
+          if (stubHandler) stubHandler(ipc);
+          this.writePC(r[14], true);
+          continue;
+        }
+        if (this.flagT) {
+          var insn = (u16 && (ipc & 1) === 0 && ipc + 1 < msz) ? u16[ipc >>> 1] : mem.r16(ipc);
+          if (insn === 0xE7FE) {
+            this.dumpState("CPU halted on infinite B . loop");
+            this.runDepth = myDepth - 1;
+            break;
+          }
+          this.cycles++;
+          this.stepThumb(ipc, insn);
+        } else {
+          var op = (u32 && (ipc & 3) === 0 && ipc + 3 < msz) ? u32[ipc >>> 2] : mem.r32(ipc);
+          if (op === 0xEAFFFFFE) {
+            this.dumpState("CPU halted on infinite B . loop");
+            this.runDepth = myDepth - 1;
+            break;
+          }
+          this.cycles++;
+          this.stepArm(ipc, op);
+        }
       }
     }
 
@@ -582,5 +619,16 @@
     }
     if (extra > 0) r[13] = (r[13] + extra * 4) >>> 0;
     return r[0] >>> 0;
+  };
+
+  var prevLaunchActive = MreRuntime.prototype.launch;
+  MreRuntime.prototype.launch = function (fileBytes, filename) {
+    prevLaunchActive.call(this, fileBytes, filename);
+    if (this.app && !this.app.closing) {
+      this.runSysEvent(MRE_CONST.VM_MSG_ACTIVE, 0);
+      if (this.app && !this.app.closing) {
+        this.runSysEvent(MRE_CONST.VM_MSG_PAINT, 0);
+      }
+    }
   };
 })(window);
