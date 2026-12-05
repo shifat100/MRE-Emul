@@ -16,6 +16,7 @@
       <span class="title">MREmu ES5</span>
       <label>Install / Load .VXP<input type="file" id="vxpFile" accept=".vxp"></label>
       <label>Unifont (.bin)<input type="file" id="fontFile"></label>
+      <button id="desktopVfsBtn">File Manager (D:/E:)</button>
       <button id="toggleSymbianBtn">Symbian UI</button>
       <button id="shotBtn">Screenshot</button>
       <button id="dumpBtn">CPU Dump</button>
@@ -59,9 +60,33 @@
     </div>
   </div>
 
+  <!-- Hidden Input for Virtual Drive Uploads (D:/E:) -->
+  <input type="file" id="vfsUploadInput" multiple style="display:none">
+
+  <!-- Desktop Virtual File Manager Modal -->
+  <div class="desk-vfs-backdrop" id="deskVfsBackdrop">
+    <div class="desk-vfs-modal">
+      <div class="desk-vfs-header">
+        <span id="deskVfsTitle">Virtual Drive - E:\</span>
+        <button type="button" id="deskVfsCloseBtn">Close</button>
+      </div>
+      <div class="desk-vfs-toolbar">
+        <select id="deskDriveSelect">
+          <option value="E">E:\ (Memory Card)</option>
+          <option value="D">D:\ (Phone Memory)</option>
+          <option value="C">C:\ (System)</option>
+        </select>
+        <button type="button" id="deskVfsUpBtn">Up</button>
+        <button type="button" id="deskVfsUploadBtn">Upload File(s)</button>
+        <button type="button" id="deskVfsFolderBtn">New Folder</button>
+      </div>
+      <div class="desk-vfs-list" id="deskVfsList"></div>
+    </div>
+  </div>
+
   <!-- Symbian UI Shell -->
   <div class="symbian-shell" id="symbianShell">
-    <!-- Clean Title Bar (Only on App List, hidden during game run) -->
+    <!-- Clean Title Bar (Only on App List / File Manager, hidden during game run) -->
     <div class="sym-status-pane">
       <div class="sym-title-bar">
         <span class="sym-title-text" id="symTitle">Applications</span>
@@ -82,7 +107,22 @@
         </div>
       </div>
 
-      <!-- Running Emulator View (Pure Canvas on KaiOS/Feature Phone; Touch Keypad toggle on iOS/Android) -->
+      <!-- Symbian Virtual File Manager View (D: / E: Drive) -->
+      <div class="sym-view sym-files-view" id="symFilesView">
+        <div class="sym-drive-tabs" id="symDriveTabs">
+          <button type="button" class="sym-drive-tab active" data-drive="E">E:\ Card</button>
+          <button type="button" class="sym-drive-tab" data-drive="D">D:\ Phone</button>
+          <button type="button" class="sym-drive-tab" data-drive="C">C:\ Sys</button>
+        </div>
+        <div class="sym-file-list" id="symFileList"></div>
+        <div class="sym-empty-state" id="symFileEmpty">
+          <div class="sym-empty-title">Folder is Empty</div>
+          <div class="sym-empty-desc">Upload files here to make them available to MRE apps on this virtual drive.</div>
+          <button type="button" class="sym-primary-btn" id="symFileEmptyUploadBtn">Upload File</button>
+        </div>
+      </div>
+
+      <!-- Running Emulator View -->
       <div class="sym-view sym-runner-view" id="symRunnerView">
         <div class="sym-canvas-stage" id="symCanvasStage">
           <button type="button" class="sym-keypad-toggle" id="symKeypadToggle" title="Toggle Keypad">&#9000;</button>
@@ -140,7 +180,7 @@
       </div>
     </div>
 
-    <!-- Bottom Softkey Bar (Only on App List / Menus, hidden during game run) -->
+    <!-- Bottom Softkey Bar (Only on App List / File Manager, hidden during game run) -->
     <div class="sym-softkey-bar">
       <button type="button" class="sym-softkey sym-lsk" id="symLskBtn">Options</button>
       <button type="button" class="sym-softkey sym-csk" id="symCskBtn">Open</button>
@@ -163,7 +203,7 @@
   <script src="mre_jit.js"></script>
   <script src="mre_audio.js"></script>
 
-  <!-- Separated Storage & UI Controller (ES5) -->
+  <!-- Separated Storage, VFS File Manager & UI Controller (ES5) -->
   <script src="vxp_store.js"></script>
   <script src="app.js"></script>
 </body>
