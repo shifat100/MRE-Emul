@@ -3,141 +3,564 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>MREmu ES5</title>
+  <title>MREmu ES5 — Symbian Edition</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #141619; color: #e8eaed; font-family: system-ui, -apple-system, sans-serif;
+      background: #e9eef5; color: #1e293b;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       overflow: hidden;
     }
 
-    /* Desktop OS Layout */
+    /* Light Symbian Shell */
     .app-shell {
-      display: flex; flex-direction: column; width: 100%; height: 100%; padding: 12px; gap: 10px;
+      display: flex; flex-direction: column; width: 100%; height: 100%;
+      padding: 8px; gap: 6px;
     }
-    .desktop-toolbar {
-      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
-      background: #1f2328; border: 1px solid #30363d; border-radius: 6px; padding: 8px 12px;
-      font-size: 13px;
-    }
-    .desktop-toolbar .title { font-weight: 700; margin-right: auto; color: #79c0ff; }
-    .desktop-toolbar label, .desktop-toolbar button {
-      background: #2b3137; color: #f0f6fc; border: 1px solid #444c56;
-      border-radius: 4px; padding: 5px 10px; cursor: pointer; font-size: 12px;
-    }
-    .desktop-toolbar label:hover, .desktop-toolbar button:hover { background: #373e47; }
-    .desktop-toolbar input[type="file"] { display: none; }
 
-    .workspace {
-      display: flex; flex: 1; gap: 14px; min-height: 0; align-items: flex-start;
+    /* Shared Minimal Symbian Section & Bar Chrome */
+    .sym-box {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
     }
+    .sym-bar-head {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 10px;
+      background: linear-gradient(180deg, #f8fafc 0%, #eef3f8 100%);
+      border-bottom: 1px solid #dce4ee;
+      font-size: 12px; font-weight: 600; color: #334155;
+      border-radius: 5px 5px 0 0;
+      user-select: none;
+    }
+    .sym-box.collapsed > .sym-bar-head {
+      border-bottom: none;
+      border-radius: 5px;
+    }
+    .sym-box.collapsed > .sym-body {
+      display: none !important;
+    }
+
+    .sym-btn {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 4px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px;
+      white-space: nowrap;
+    }
+    .sym-btn:hover { background: #e2e8f0; border-color: #94a3b8; }
+    .sym-btn:active { background: #dbeafe; border-color: #2563eb; }
+    .sym-btn.primary {
+      background: linear-gradient(180deg, #1d5bbf 0%, #124191 100%);
+      color: #ffffff; border-color: #0f3577; font-weight: 600;
+    }
+    .sym-btn.primary:hover { background: linear-gradient(180deg, #256bd6 0%, #164ea8 100%); }
+    .sym-btn.mini { padding: 2px 6px; font-size: 11px; }
+    .sym-btn.active { background: #dbeafe; border-color: #1d5bbf; color: #124191; font-weight: 600; }
+
+    .sym-select, .sym-input {
+      background: #ffffff; color: #1e293b;
+      border: 1px solid #cbd5e1; border-radius: 4px;
+      padding: 3px 6px; font-size: 12px;
+    }
+
+    input[type="file"] { display: none; }
+
+    /* 1. Title Bar (Choto/Boro) */
+    .titlebar {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 10px;
+      background: linear-gradient(180deg, #ffffff 0%, #edf2f8 100%);
+    }
+    .titlebar.compact { padding: 3px 8px; }
+    .titlebar.compact .brand-sub,
+    .titlebar.compact .status-pill { display: none; }
+    .brand {
+      display: flex; align-items: center; gap: 7px; margin-right: auto; min-width: 0;
+    }
+    .nokia-dot {
+      width: 10px; height: 10px; border-radius: 2px;
+      background: #124191; flex-shrink: 0;
+    }
+    .brand-title { font-weight: 700; font-size: 13px; color: #124191; letter-spacing: 0.2px; }
+    .brand-sub {
+      font-size: 12px; color: #64748b; overflow: hidden;
+      text-overflow: ellipsis; white-space: nowrap; max-width: 240px;
+    }
+    .status-pill {
+      font-size: 11px; padding: 2px 7px; border-radius: 10px;
+      background: #e2e8f0; color: #475569; font-weight: 600;
+    }
+    .status-pill.running { background: #dcfce7; color: #166534; }
+    .status-pill.paused { background: #fef3c7; color: #92400e; }
+    .fps-badge {
+      font-family: monospace; font-size: 11px; font-weight: 600;
+      color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4;
+      padding: 2px 7px; border-radius: 4px; white-space: nowrap;
+    }
+
+    /* 2. Symbian Contextual Tools Bar (Dropdown Options) */
+    .toolbar-wrap .sym-bar-head { padding: 3px 10px; font-size: 11px; }
+    .toolbar-body {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      padding: 5px 10px; background: #f8fafc; border-radius: 0 0 5px 5px;
+    }
+    .menu-group { position: relative; display: inline-block; }
+    .menu-drop {
+      display: none; position: absolute; top: 100%; left: 0; margin-top: 3px;
+      min-width: 190px; background: #ffffff;
+      border: 1px solid #94a3b8; border-radius: 5px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+      z-index: 60; padding: 4px;
+    }
+    .menu-group.open .menu-drop { display: block; }
+    .menu-item {
+      display: flex; align-items: center; justify-content: space-between;
+      width: 100%; text-align: left; background: transparent; border: none;
+      padding: 6px 8px; font-size: 12px; color: #1e293b; border-radius: 4px;
+      cursor: pointer;
+    }
+    .menu-item:hover { background: #eff6ff; color: #124191; }
+    .menu-sep { height: 1px; background: #e2e8f0; margin: 4px 0; }
+    .menu-badge { font-size: 10px; color: #64748b; }
+    .menu-badge.ok { color: #15803d; font-weight: 700; }
+    .tool-divider { width: 1px; height: 18px; background: #cbd5e1; margin: 0 2px; }
+    .inline-ctrl {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 11px; color: #475569;
+    }
+
+    /* 3. FTU (First-Time Use) Guide Panel */
+    .ftu-panel { background: #f8fbff; border-color: #bfdbfe; }
+    .ftu-panel > .sym-bar-head {
+      background: linear-gradient(180deg, #eff6ff 0%, #e0edff 100%);
+      border-bottom-color: #bfdbfe; color: #1e3a8a;
+    }
+    .ftu-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      padding: 8px 10px; font-size: 11.5px; line-height: 1.45;
+    }
+    .ftu-card {
+      background: #ffffff; border: 1px solid #dbeafe;
+      border-radius: 5px; padding: 7px 9px;
+    }
+    .ftu-card strong { display: block; color: #124191; margin-bottom: 3px; font-size: 12px; }
+    .ftu-kbd {
+      display: inline-block; padding: 0 4px; border: 1px solid #cbd5e1;
+      border-radius: 3px; background: #f8fafc; font-family: monospace; font-size: 10.5px;
+    }
+
+    /* 4. Main Workspace */
+    .workspace {
+      display: flex; flex: 1; gap: 8px; min-height: 0; align-items: stretch;
+    }
+
+    /* Device Column */
     .device-col {
-      display: flex; flex-direction: column; align-items: center; gap: 10px;
-      background: #1f2328; border: 1px solid #30363d; border-radius: 8px; padding: 12px;
+      display: flex; flex-direction: column; flex-shrink: 0;
+      max-height: 100%; overflow-y: auto;
+    }
+    .device-body {
+      padding: 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+
+    /* Nokia Symbian Phone Frame */
+    .phone-frame {
+      background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
+      border: 1px solid #94a3b8;
+      border-radius: 14px;
+      padding: 8px 10px 10px 10px;
+      box-shadow: inset 0 1px 0 #ffffff, 0 3px 10px rgba(15, 23, 42, 0.08);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+    }
+    .symbian-top-pane {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      font-size: 10px; color: #334155; padding: 1px 4px;
+      border-bottom: 1px solid #cbd5e1; font-weight: 600;
+    }
+    .screen-wrap {
+      position: relative; background: #000000;
+      border: 2px solid #475569; border-radius: 3px;
+      line-height: 0;
     }
     canvas#screen {
-      display: block; width: 240px; height: 320px; background: #000;
-      border: 2px solid #444c56; image-rendering: pixelated; touch-action: none;
+      display: block; width: 240px; height: 320px; background: #000000;
+      image-rendering: pixelated; touch-action: none; cursor: crosshair;
     }
-    .pad {
-      display: grid; grid-template-columns: repeat(3, 72px); gap: 6px;
-    }
-    .pad button {
-      padding: 8px 4px; background: #2b3137; color: #f0f6fc;
-      border: 1px solid #444c56; border-radius: 4px; cursor: pointer; font-size: 12px;
-    }
-    .pad button:active { background: #8957e5; }
+    .phone-frame.scale-15 canvas#screen { width: 300px; height: 400px; }
+    .phone-frame.scale-20 canvas#screen { width: 360px; height: 480px; }
 
+    /* Symbian T9 Input Modal inside screen-wrap */
+    .t9-modal {
+      display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+      background: rgba(241, 245, 249, 0.96);
+      z-index: 20; flex-direction: column; justify-content: space-between;
+      padding: 6px; font-family: "Segoe UI", system-ui, sans-serif; line-height: 1.3;
+    }
+    .t9-modal.open { display: flex; }
+    .t9-head {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #124191; color: #ffffff; padding: 4px 6px;
+      border-radius: 3px; font-size: 11px; font-weight: 600;
+    }
+    .t9-mode-pill {
+      background: #ffffff; color: #124191; padding: 1px 5px;
+      border-radius: 3px; font-size: 10px; font-weight: 700;
+    }
+    .t9-textarea {
+      width: 100%; flex: 1; margin: 5px 0; padding: 6px;
+      border: 1px solid #94a3b8; border-radius: 3px;
+      background: #ffffff; color: #0f172a; font-size: 13px;
+      resize: none; outline: none; font-family: inherit;
+    }
+    .t9-cands {
+      display: flex; gap: 4px; flex-wrap: wrap; min-height: 22px;
+      padding: 2px 0; align-items: center;
+    }
+    .t9-cand {
+      font-size: 11px; padding: 1px 6px; border-radius: 3px;
+      background: #e2e8f0; color: #1e293b; border: 1px solid #cbd5e1; cursor: pointer;
+    }
+    .t9-cand.sel { background: #124191; color: #ffffff; border-color: #0f3577; }
+    .t9-softkeys {
+      display: flex; justify-content: space-between;
+      border-top: 1px solid #cbd5e1; padding-top: 4px; gap: 6px;
+    }
+
+    /* Symbian Navi + Softkey Cluster */
+    .navi-cluster {
+      width: 100%; display: grid;
+      grid-template-columns: 1fr 1.2fr 1fr;
+      gap: 4px; align-items: center;
+    }
+    .dpad {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
+    }
+    .key-btn {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      color: #1e293b; border: 1px solid #94a3b8; border-radius: 5px;
+      padding: 5px 4px; font-size: 11px; font-weight: 600;
+      cursor: pointer; text-align: center; user-select: none;
+      box-shadow: 0 1px 0 #ffffff;
+    }
+    .key-btn:hover { background: #e2e8f0; }
+    .key-btn:active, .key-btn.pressed {
+      background: #124191; color: #ffffff; border-color: #0f3577;
+    }
+    .key-btn.soft { font-size: 11px; padding: 7px 4px; }
+    .key-btn.ok-btn { background: linear-gradient(180deg, #e0edff 0%, #bfdbfe 100%); color: #124191; }
+    .key-btn.end-btn { color: #b91c1c; }
+
+    /* T9 Keypad Box */
+    .t9-section { width: 100%; }
+    .t9-bar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; padding: 4px 8px; background: #f1f5f9;
+      border-top: 1px solid #cbd5e1; border-bottom: 1px solid #cbd5e1;
+      font-size: 11px; color: #334155;
+    }
+    .t9-pad {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      padding: 6px 2px 2px 2px;
+    }
+    .t9-key {
+      display: flex; align-items: baseline; justify-content: center; gap: 4px;
+      padding: 6px 4px;
+    }
+    .t9-key .num { font-size: 13px; font-weight: 700; }
+    .t9-key .sub { font-size: 9.5px; font-weight: 500; opacity: 0.72; text-transform: uppercase; }
+    .t9-section.collapsed .t9-pad { display: none; }
+
+    /* Right Column: Console + Inspector */
     .log-col {
-      flex: 1; height: 100%; display: flex; flex-direction: column;
-      background: #0d1117; border: 1px solid #30363d; border-radius: 8px; overflow: hidden;
+      flex: 1; min-width: 240px; display: flex; flex-direction: column; min-height: 0;
     }
-    .log-header {
-      background: #161b22; padding: 6px 12px; font-size: 12px; font-weight: 600;
-      border-bottom: 1px solid #30363d; color: #8b949e;
+    .log-col.wide { flex: 1.6; }
+    .inspector-strip {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      padding: 5px 10px; background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0; font-size: 11px; color: #475569;
     }
+    .inspector-strip span b { color: #0f172a; }
     #log {
-      flex: 1; padding: 10px; overflow-y: auto; font-family: monospace;
-      font-size: 12px; line-height: 1.45; white-space: pre-wrap; color: #c9d1d9;
+      flex: 1; padding: 10px; overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; line-height: 1.5; white-space: pre-wrap;
+      background: #ffffff; color: #1e293b; border-radius: 0 0 5px 5px;
     }
 
-    /* KaiOS / Feature-Phone / Compact Mode: hide ALL desktop buttons & console log */
+    /* KaiOS / Feature-Phone / Compact Mode */
     .kaios-prompt { display: none; }
-
     body.kaios-mode .app-shell { padding: 0; gap: 0; align-items: center; justify-content: center; background: #000; }
-    body.kaios-mode .desktop-toolbar,
-    body.kaios-mode .pad,
-    body.kaios-mode .log-col { display: none !important; }
-    body.kaios-mode .workspace { width: 100%; height: 100%; justify-content: center; align-items: center; }
-    body.kaios-mode .device-col { padding: 0; border: none; background: #000; width: 100%; height: 100%; justify-content: center; }
+    body.kaios-mode .titlebar-box,
+    body.kaios-mode .toolbar-wrap,
+    body.kaios-mode .ftu-panel,
+    body.kaios-mode .log-col,
+    body.kaios-mode .device-col > .sym-bar-head,
+    body.kaios-mode .symbian-top-pane,
+    body.kaios-mode .navi-cluster,
+    body.kaios-mode .t9-section { display: none !important; }
+    body.kaios-mode .workspace,
+    body.kaios-mode .device-col,
+    body.kaios-mode .device-body,
+    body.kaios-mode .phone-frame,
+    body.kaios-mode .screen-wrap {
+      width: 100%; height: 100%; padding: 0; margin: 0; border: none;
+      background: #000; box-shadow: none; justify-content: center; align-items: center;
+    }
     body.kaios-mode canvas#screen {
       border: none; width: 100vw; height: 100vh; max-width: 100%; max-height: 100%; object-fit: contain;
     }
     body.kaios-mode.no-app .kaios-prompt {
-      display: flex; position: fixed; inset: 0; background: #000; color: #fff;
+      display: flex; position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+      background: #000; color: #fff;
       flex-direction: column; align-items: center; justify-content: center;
       text-align: center; font-size: 14px; padding: 12px; z-index: 10;
     }
-    body.kaios-mode.no-app .kaios-prompt small { color: #8b949e; margin-top: 8px; font-size: 11px; }
+    body.kaios-mode.no-app .kaios-prompt small { color: #94a3b8; margin-top: 8px; font-size: 11px; }
 
     @media (max-width: 540px) {
       .app-shell { padding: 0; gap: 0; align-items: center; justify-content: center; background: #000; }
-      .desktop-toolbar, .pad, .log-col { display: none !important; }
-      .workspace { width: 100%; height: 100%; justify-content: center; align-items: center; }
-      .device-col { padding: 0; border: none; background: #000; width: 100%; height: 100%; justify-content: center; }
+      .titlebar-box, .toolbar-wrap, .ftu-panel, .log-col,
+      .device-col > .sym-bar-head, .symbian-top-pane, .navi-cluster, .t9-section { display: none !important; }
+      .workspace, .device-col, .device-body, .phone-frame, .screen-wrap {
+        width: 100%; height: 100%; padding: 0; margin: 0; border: none;
+        background: #000; box-shadow: none; justify-content: center; align-items: center;
+      }
       canvas#screen { border: none; width: 100vw; height: 100vh; object-fit: contain; }
     }
   </style>
 </head>
 <body class="no-app">
   <div class="app-shell">
-    <div class="desktop-toolbar">
-      <span class="title">MREmu ES5</span>
-      <label>Load .VXP<input type="file" id="vxpFile" accept=".vxp"></label>
-      <label>Unifont (.bin)<input type="file" id="fontFile"></label>
-      <button id="shotBtn">Screenshot</button>
-      <button id="dumpBtn">CPU Dump</button>
-      <button id="clearSavesBtn">Clear Saves</button>
-      <button id="clearLogBtn">Clear Log</button>
-      <button id="scanKeysBtn">Scan Keys</button>
-      <button id="copyLogBtn">Copy Log</button>
-      <span style="display:inline-flex;align-items:center;gap:4px;background:#2b3137;border:1px solid #444c56;border-radius:4px;padding:3px 8px;font-size:12px;">
-        FPS:
-        <select id="fpsSelect" style="background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
-          <option value="0">Auto</option>
-          <option value="10">10</option>
-          <option value="15">15</option>
-          <option value="20">20</option>
-          <option value="25">25</option>
-          <option value="30">30</option>
-          <option value="45">45</option>
-          <option value="60">60</option>
-          <option value="custom">Custom</option>
-        </select>
-        <input type="number" id="fpsCustom" min="1" max="120" value="30" style="display:none;width:48px;background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
-        <select id="fpsMode" style="background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
-          <option value="force">Force Timer</option>
-          <option value="cap">Cap Only</option>
-        </select>
-        <span id="fpsReadout" style="color:#7ee787;font-family:monospace;min-width:48px;text-align:right;">-- fps</span>
-      </span>
+    <!-- 1. Symbian Minimal Title Bar (Choto/Boro) -->
+    <div class="sym-box titlebar-box">
+      <div class="titlebar" id="titlebar">
+        <div class="brand">
+          <span class="nokia-dot"></span>
+          <span class="brand-title">MREmu</span>
+          <span class="brand-sub" id="appNameLabel">No VXP Loaded</span>
+          <span class="status-pill" id="statusPill">Idle</span>
+        </div>
+
+        <span class="fps-badge" id="fpsReadout">-- fps</span>
+
+        <label class="sym-btn primary">Load .VXP<input type="file" id="vxpFile"></label>
+        <button class="sym-btn" id="pauseBtn" disabled>Pause</button>
+        <button class="sym-btn" id="ftuToggleBtn" title="First-Time Guide">? FTU</button>
+        <button class="sym-btn mini" id="titleSizeBtn" title="Compact / Full Title Bar">−/+ Bar</button>
+      </div>
     </div>
 
+    <!-- 2. Contextual Symbian Tools Bar (Collapsible) -->
+    <div class="sym-box toolbar-wrap" id="toolbarBox">
+      <div class="sym-bar-head">
+        <span>Tools &amp; Options</span>
+        <span style="margin-left:auto; display:flex; gap:4px; align-items:center;">
+          <button class="sym-btn mini" id="toolbarToggleBtn">−</button>
+        </span>
+      </div>
+      <div class="sym-body toolbar-body">
+        <!-- App Menu -->
+        <div class="menu-group" data-menu="app">
+          <button class="sym-btn menu-trigger">App ▾</button>
+          <div class="menu-drop">
+            <button class="menu-item" id="menuLoadVxp">Open .VXP File... <span class="menu-badge">Ctrl+O</span></button>
+            <button class="menu-item" id="shotBtn">Save Screenshot <span class="menu-badge">PNG</span></button>
+            <div class="menu-sep"></div>
+            <button class="menu-item" id="clearSavesBtn">Clear VFS Saves</button>
+          </div>
+        </div>
+
+        <!-- Assets Menu -->
+        <div class="menu-group" data-menu="assets">
+          <button class="sym-btn menu-trigger">Assets ▾</button>
+          <div class="menu-drop">
+            <label class="menu-item">Load Unifont (.bin) <span class="menu-badge" id="fontStatus">Optional</span><input type="file" id="fontFile"></label>
+            <label class="menu-item">Load SoundFont (.sf2) <span class="menu-badge" id="sf2Status">Optional</span><input type="file" id="sf2File" accept=".sf2"></label>
+          </div>
+        </div>
+
+        <!-- Debug Menu -->
+        <div class="menu-group" data-menu="debug">
+          <button class="sym-btn menu-trigger">Debug ▾</button>
+          <div class="menu-drop">
+            <button class="menu-item" id="dumpBtn">CPU State Dump</button>
+            <button class="menu-item" id="scanKeysBtn">Scan Key Constants</button>
+            <div class="menu-sep"></div>
+            <button class="menu-item" id="clearLogBtn">Clear Console</button>
+            <button class="menu-item" id="copyLogBtn">Copy Console Log</button>
+          </div>
+        </div>
+
+        <span class="tool-divider"></span>
+
+        <!-- Performance Controls -->
+        <span class="inline-ctrl">
+          FPS:
+          <select id="fpsSelect" class="sym-select">
+            <option value="0">Auto</option>
+            <option value="10">10</option>
+            <option value="15">15</option>
+            <option value="20">20</option>
+            <option value="25">25</option>
+            <option value="30">30</option>
+            <option value="45">45</option>
+            <option value="60">60</option>
+            <option value="custom">Custom</option>
+          </select>
+          <input type="number" id="fpsCustom" class="sym-input" min="1" max="120" value="30" style="display:none;width:52px;">
+          <select id="fpsMode" class="sym-select">
+            <option value="force">Force Timer</option>
+            <option value="cap">Cap Only</option>
+          </select>
+        </span>
+
+        <label class="inline-ctrl" style="cursor:pointer;">
+          <input type="checkbox" id="jitToggle" checked> <b>JIT</b>
+        </label>
+
+        <span style="margin-left:auto; display:flex; gap:4px;">
+          <button class="sym-btn mini" id="toggleConsoleBtn">Hide Console</button>
+        </span>
+      </div>
+    </div>
+
+    <!-- 3. FTU (First-Time Use) Onboarding / Quick Reference -->
+    <div class="sym-box ftu-panel" id="ftuBox">
+      <div class="sym-bar-head">
+        <span>First-Time Use (FTU) — Symbian Simulator Quick Guide</span>
+        <span style="margin-left:auto; display:flex; gap:4px;">
+          <button class="sym-btn mini" id="ftuMinimizeBtn">−</button>
+          <button class="sym-btn mini" id="ftuDismissBtn">Got it ×</button>
+        </span>
+      </div>
+      <div class="sym-body ftu-grid">
+        <div class="ftu-card">
+          <strong>1. Launch Apps &amp; Assets</strong>
+          Click <b>Load .VXP</b> or drag &amp; drop a <span class="ftu-kbd">.vxp</span> file anywhere. Use <b>Assets</b> to attach <span class="ftu-kbd">Unifont (.bin)</span> for Unicode text and <span class="ftu-kbd">.sf2</span> for MIDI audio.
+        </div>
+        <div class="ftu-card">
+          <strong>2. Full T9 &amp; Symbian Controls</strong>
+          D-Pad = <span class="ftu-kbd">Arrows</span> + <span class="ftu-kbd">Enter</span>, LSK = <span class="ftu-kbd">F1</span>/<span class="ftu-kbd">[</span>/<span class="ftu-kbd">/</span>, RSK = <span class="ftu-kbd">F2</span>/<span class="ftu-kbd">]</span>. Enable <b>A-Z → T9</b> to press <span class="ftu-kbd">2–9</span> directly with PC letters, plus built-in <b>T9 Text Dialog</b>!
+        </div>
+        <div class="ftu-card">
+          <strong>3. Resize &amp; Tune Sections</strong>
+          Every bar &amp; panel can be collapsed (<span class="ftu-kbd">−/+</span>), screen scaled (<span class="ftu-kbd">1x / 1.5x / 2x</span>), and FPS tuned per app using <b>Force Timer</b> or <b>Cap Only</b>.
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Main Workspace (PC Mode) -->
     <div class="workspace">
-      <div class="device-col">
-        <canvas id="screen" width="240" height="320"></canvas>
-        <div class="pad" id="keypad"></div>
+      <!-- Left: Phone Simulator Section -->
+      <div class="sym-box device-col" id="deviceBox">
+        <div class="sym-bar-head">
+          <span>Symbian Handset</span>
+          <span style="margin-left:auto; display:flex; gap:3px; align-items:center;">
+            <button class="sym-btn mini scale-btn active" data-scale="10">1x</button>
+            <button class="sym-btn mini scale-btn" data-scale="15">1.5x</button>
+            <button class="sym-btn mini scale-btn" data-scale="20">2x</button>
+            <button class="sym-btn mini" id="deviceToggleBtn">−</button>
+          </span>
+        </div>
+
+        <div class="sym-body device-body">
+          <div class="phone-frame" id="phoneFrame">
+            <div class="symbian-top-pane">
+              <span id="symClock">09:30</span>
+              <span id="symKeyEcho">Ready</span>
+              <span>MRE 240×320</span>
+            </div>
+
+            <div class="screen-wrap">
+              <canvas id="screen" width="240" height="320"></canvas>
+
+              <!-- Built-in Symbian T9 Text Input Dialog (for vm_input_text*) -->
+              <div class="t9-modal" id="t9Modal">
+                <div class="t9-head">
+                  <span>Symbian Input</span>
+                  <span class="t9-mode-pill" id="t9ModeBadge">T9</span>
+                </div>
+                <textarea class="t9-textarea" id="t9Textarea" readonly></textarea>
+                <div class="t9-cands" id="t9Cands"></div>
+                <div class="t9-softkeys">
+                  <button class="sym-btn mini primary" id="t9OkBtn">LSK: OK</button>
+                  <button class="sym-btn mini" id="t9ModeCycleBtn"># Mode</button>
+                  <button class="sym-btn mini" id="t9CancelBtn">RSK: Cancel</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Symbian Softkeys & 5-Way D-Pad -->
+            <div class="navi-cluster">
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                <button class="key-btn soft" data-key="LSK">LSK</button>
+                <button class="key-btn" data-key="CLR">CLR</button>
+              </div>
+
+              <div class="dpad">
+                <span></span>
+                <button class="key-btn" data-key="UP">▲</button>
+                <span></span>
+                <button class="key-btn" data-key="LEFT">◀</button>
+                <button class="key-btn ok-btn" data-key="OK">OK</button>
+                <button class="key-btn" data-key="RIGHT">▶</button>
+                <span></span>
+                <button class="key-btn" data-key="DOWN">▼</button>
+                <span></span>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:4px;">
+                <button class="key-btn soft" data-key="RSK">RSK</button>
+                <button class="key-btn end-btn" data-key="BACK">BACK</button>
+              </div>
+            </div>
+
+            <!-- Collapsible Full T9 Keypad -->
+            <div class="t9-section" id="t9Section">
+              <div class="t9-bar">
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+                  <input type="checkbox" id="t9AzToggle" checked> <b>A–Z → T9</b>
+                </label>
+                <button class="sym-btn mini" id="t9PadToggleBtn">Hide T9</button>
+              </div>
+              <div class="t9-pad" id="keypad"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="log-col">
-        <div class="log-header">Console Log (Desktop Mode)</div>
-        <div id="log"></div>
+      <!-- Right: Console & Diagnostics Section -->
+      <div class="sym-box log-col" id="logBox">
+        <div class="sym-bar-head">
+          <span>System Console</span>
+          <span style="margin-left:auto; display:flex; gap:4px;">
+            <button class="sym-btn mini" id="logWidthBtn">Wide</button>
+            <button class="sym-btn mini" id="logClearQuickBtn">Clear</button>
+            <button class="sym-btn mini" id="logToggleBtn">−</button>
+          </span>
+        </div>
+        <div class="sym-body" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+          <div class="inspector-strip" id="inspectorStrip">
+            <span>App: <b id="inspApp">—</b></span>
+            <span>RAM: <b id="inspRam">—</b></span>
+            <span>Handlers: <b id="inspHandlers">—</b></span>
+            <span>VFS Files: <b id="inspVfs">0</b></span>
+          </div>
+          <div id="log"></div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Shown only on KaiOS/small screen before a VXP is launched -->
+  <!-- Shown only on KaiOS / small screen before a VXP is launched -->
   <div class="kaios-prompt" id="kaiosPrompt">
     <div>MREmu</div>
     <small>Press OK / Enter to select a .vxp file</small>
@@ -153,282 +576,9 @@
   <script src="mre_ext.js"></script>
   <script src="mre_ext2.js"></script>
   <script src="mre_fix.js"></script>
-<script src="mre_perf.js"></script>
+  <script src="mre_perf.js"></script>
   <script src="mre_jit.js"></script>
-<script src="mre_audio.js"></script>
-  <script>
-    (function () {
-      var ua = (navigator.userAgent || "").toUpperCase();
-      var isKaiOS = (ua.indexOf("KAIOS") !== -1) || (window.innerWidth <= 540);
-      if (isKaiOS) {
-        document.body.className += " kaios-mode";
-      }
-
-      var logEl = document.getElementById("log");
-      function appendLog(msg) {
-        if (isKaiOS) return;
-        logEl.textContent += msg + "\n";
-        logEl.scrollTop = logEl.scrollHeight;
-      }
-
-      var canvas = document.getElementById("screen");
-      var runtime = new MreRuntime(canvas, appendLog);
-      var vxpInput = document.getElementById("vxpFile");
-
-      function loadVxpFile(file) {
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          try {
-            document.body.className = document.body.className.replace(/\bno-app\b/g, "");
-            runtime.launch(new Uint8Array(ev.target.result), file.name);
-          } catch (err) {
-            appendLog("ERROR: " + err.message);
-          }
-        };
-        reader.readAsArrayBuffer(file);
-      }
-
-      vxpInput.onchange = function (e) { loadVxpFile(e.target.files[0]); };
-
-      document.getElementById("kaiosPrompt").onclick = function () { vxpInput.click(); };
-
-      window.ondragover = function (e) { e.preventDefault(); };
-      window.ondrop = function (e) {
-        e.preventDefault();
-        if (e.dataTransfer && e.dataTransfer.files.length) loadVxpFile(e.dataTransfer.files[0]);
-      };
-
-      document.getElementById("fontFile").onchange = function (e) {
-        var file = e.target.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          runtime.unifontBin = new Uint8Array(ev.target.result);
-          appendLog("Loaded Unifont (" + runtime.unifontBin.length + " bytes)");
-        };
-        reader.readAsArrayBuffer(file);
-      };
-
-      document.getElementById("shotBtn").onclick = function () {
-        var a = document.createElement("a");
-        a.download = "mremu_screenshot.png";
-        a.href = canvas.toDataURL("image/png");
-        a.click();
-      };
-
-      document.getElementById("dumpBtn").onclick = function () {
-        if (runtime.cpu && runtime.cpu.dumpState) runtime.cpu.dumpState("MANUAL DUMP");
-      };
-
-      document.getElementById("clearSavesBtn").onclick = function () {
-        var keys = [];
-        for (var i = 0; i < localStorage.length; i++) {
-          var k = localStorage.key(i);
-          if (k && k.indexOf("mremu_es5_vfs_") === 0) keys.push(k);
-        }
-        for (var j = 0; j < keys.length; j++) localStorage.removeItem(keys[j]);
-        runtime.vfs = {};
-        appendLog("Cleared " + keys.length + " saved file(s).");
-      };
-
-      document.getElementById("clearLogBtn").onclick = function () { logEl.textContent = ""; };
-document.getElementById("scanKeysBtn").onclick = function () {
-        if (runtime.scanKeyHandlerConstants) runtime.scanKeyHandlerConstants();
-      };
-
-      document.getElementById("copyLogBtn").onclick = function () {
-        var text = logEl.textContent || "";
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text);
-        } else {
-          var ta = document.createElement("textarea");
-          ta.value = text;
-          ta.style.position = "fixed";
-          ta.style.left = "-9999px";
-          document.body.appendChild(ta);
-          ta.select();
-          try { document.execCommand("copy"); } catch (e) {}
-          document.body.removeChild(ta);
-        }
-      };
-      /* Desktop On-Screen Keypad */
-      var buttons = [
-        ["LSK", MRE_CONST.VM_KEY_LEFT_SOFTKEY], ["UP", MRE_CONST.VM_KEY_UP], ["RSK", MRE_CONST.VM_KEY_RIGHT_SOFTKEY],
-        ["LEFT", MRE_CONST.VM_KEY_LEFT], ["OK", MRE_CONST.VM_KEY_OK], ["RIGHT", MRE_CONST.VM_KEY_RIGHT],
-        ["CLR", MRE_CONST.VM_KEY_CLEAR], ["DOWN", MRE_CONST.VM_KEY_DOWN], ["BACK", MRE_CONST.VM_KEY_BACK],
-        ["1", MRE_CONST.VM_KEY_NUM1], ["2", MRE_CONST.VM_KEY_NUM2], ["3", MRE_CONST.VM_KEY_NUM3],
-        ["4", MRE_CONST.VM_KEY_NUM4], ["5", MRE_CONST.VM_KEY_NUM5], ["6", MRE_CONST.VM_KEY_NUM6],
-        ["7", MRE_CONST.VM_KEY_NUM7], ["8", MRE_CONST.VM_KEY_NUM8], ["9", MRE_CONST.VM_KEY_NUM9],
-        ["*", MRE_CONST.VM_KEY_STAR], ["0", MRE_CONST.VM_KEY_NUM0], ["#", MRE_CONST.VM_KEY_POUND]
-      ];
-      var pad = document.getElementById("keypad");
-      for (var i = 0; i < buttons.length; i++) {
-        (function (label, code) {
-          var btn = document.createElement("button");
-          btn.textContent = label;
-          btn.onmousedown = function () { runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, code); };
-          btn.onmouseup = function () { runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, code); };
-          btn.ontouchstart = function (ev) { ev.preventDefault(); runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, code); };
-          btn.ontouchend = function (ev) { ev.preventDefault(); runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, code); };
-          pad.appendChild(btn);
-        })(buttons[i][0], buttons[i][1]);
-      }
-
-      /* OS-Friendly Keyboard Mapping (KaiOS physical keys + Desktop Windows/Linux/macOS) */
-      var namedKeys = {
-        "ArrowUp": MRE_CONST.VM_KEY_UP,
-        "ArrowDown": MRE_CONST.VM_KEY_DOWN,
-        "ArrowLeft": MRE_CONST.VM_KEY_LEFT,
-        "ArrowRight": MRE_CONST.VM_KEY_RIGHT,
-        "Enter": MRE_CONST.VM_KEY_OK,
-        "SoftLeft": MRE_CONST.VM_KEY_LEFT_SOFTKEY,
-        "SoftRight": MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
-        "Backspace": MRE_CONST.VM_KEY_CLEAR,
-        "Clear": MRE_CONST.VM_KEY_CLEAR,
-        "Escape": MRE_CONST.VM_KEY_BACK,
-        "*": MRE_CONST.VM_KEY_STAR,
-        "#": MRE_CONST.VM_KEY_POUND,
-        "0": MRE_CONST.VM_KEY_NUM0, "1": MRE_CONST.VM_KEY_NUM1, "2": MRE_CONST.VM_KEY_NUM2,
-        "3": MRE_CONST.VM_KEY_NUM3, "4": MRE_CONST.VM_KEY_NUM4, "5": MRE_CONST.VM_KEY_NUM5,
-        "6": MRE_CONST.VM_KEY_NUM6, "7": MRE_CONST.VM_KEY_NUM7, "8": MRE_CONST.VM_KEY_NUM8,
-        "9": MRE_CONST.VM_KEY_NUM9
-      };
-      var codeKeys = {
-        38: MRE_CONST.VM_KEY_UP, 40: MRE_CONST.VM_KEY_DOWN,
-        37: MRE_CONST.VM_KEY_LEFT, 39: MRE_CONST.VM_KEY_RIGHT,
-        13: MRE_CONST.VM_KEY_OK, 8: MRE_CONST.VM_KEY_CLEAR,
-        27: MRE_CONST.VM_KEY_BACK, 191: MRE_CONST.VM_KEY_LEFT_SOFTKEY,
-        16: MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
-        48: MRE_CONST.VM_KEY_NUM0, 49: MRE_CONST.VM_KEY_NUM1, 50: MRE_CONST.VM_KEY_NUM2,
-        51: MRE_CONST.VM_KEY_NUM3, 52: MRE_CONST.VM_KEY_NUM4, 53: MRE_CONST.VM_KEY_NUM5,
-        54: MRE_CONST.VM_KEY_NUM6, 55: MRE_CONST.VM_KEY_NUM7, 56: MRE_CONST.VM_KEY_NUM8,
-        57: MRE_CONST.VM_KEY_NUM9,
-        96: MRE_CONST.VM_KEY_NUM0, 97: MRE_CONST.VM_KEY_NUM1, 98: MRE_CONST.VM_KEY_NUM2,
-        99: MRE_CONST.VM_KEY_NUM3, 100: MRE_CONST.VM_KEY_NUM4, 101: MRE_CONST.VM_KEY_NUM5,
-        102: MRE_CONST.VM_KEY_NUM6, 103: MRE_CONST.VM_KEY_NUM7, 104: MRE_CONST.VM_KEY_NUM8,
-        105: MRE_CONST.VM_KEY_NUM9, 106: MRE_CONST.VM_KEY_STAR, 111: MRE_CONST.VM_KEY_STAR
-      };
-
-      function resolveKey(e) {
-        if (e.key && namedKeys[e.key] !== undefined) return namedKeys[e.key];
-        return codeKeys[e.keyCode];
-      }
-
-      window.onkeydown = function (e) {
-        if (!runtime.app && isKaiOS && (e.key === "Enter" || e.keyCode === 13 || e.key === "SoftLeft")) {
-          e.preventDefault();
-          vxpInput.click();
-          return;
-        }
-        var k = resolveKey(e);
-        if (k !== undefined) {
-          e.preventDefault();
-          runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, k);
-        }
-      };
-
-      window.onkeyup = function (e) {
-        var k = resolveKey(e);
-        if (k !== undefined) {
-          e.preventDefault();
-          runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, k);
-        }
-      };
-
-      /* Touch & Mouse Pen Input */
-      var penDown = false;
-      function canvasPos(clientX, clientY) {
-        var r = canvas.getBoundingClientRect();
-        return [
-          Math.floor((clientX - r.left) * MRE_CONST.SCREEN_WIDTH / r.width),
-          Math.floor((clientY - r.top) * MRE_CONST.SCREEN_HEIGHT / r.height)
-        ];
-      }
-      canvas.onmousedown = function (e) {
-        penDown = true;
-        var p = canvasPos(e.clientX, e.clientY);
-        runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_TAP, p[0], p[1]);
-      };
-      canvas.onmousemove = function (e) {
-        if (!penDown) return;
-        var p = canvasPos(e.clientX, e.clientY);
-        runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_MOVE, p[0], p[1]);
-      };
-      window.addEventListener("mouseup", function (e) {
-        if (!penDown) return;
-        penDown = false;
-        var p = canvasPos(e.clientX, e.clientY);
-        runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_RELEASE, p[0], p[1]);
-      });
-
-      /* Per-App FPS UI Binding */
-      var fpsSelect = document.getElementById("fpsSelect");
-      var fpsCustom = document.getElementById("fpsCustom");
-      var fpsMode = document.getElementById("fpsMode");
-      var fpsReadout = document.getElementById("fpsReadout");
-
-      function applyUiFps() {
-        var val = fpsSelect.value;
-        var fps = 0;
-        if (val === "custom") {
-          fpsCustom.style.display = "inline-block";
-          fps = parseInt(fpsCustom.value, 10) || 30;
-        } else {
-          fpsCustom.style.display = "none";
-          fps = parseInt(val, 10) || 0;
-        }
-        runtime.setAppFps(fps, fpsMode.value, false);
-      }
-
-      fpsSelect.onchange = applyUiFps;
-      fpsCustom.onchange = applyUiFps;
-      fpsCustom.oninput = applyUiFps;
-      fpsMode.onchange = applyUiFps;
-
-      runtime.onFpsConfigLoaded = function (fps, mode) {
-        fpsMode.value = mode || "force";
-        var presets = ["0", "10", "15", "20", "25", "30", "45", "60"];
-        var s = String(fps || 0);
-        if (presets.indexOf(s) !== -1) {
-          fpsSelect.value = s;
-          fpsCustom.style.display = "none";
-        } else {
-          fpsSelect.value = "custom";
-          fpsCustom.value = s;
-          fpsCustom.style.display = "inline-block";
-        }
-        fpsReadout.textContent = "-- fps";
-      };
-
-      runtime.onFpsMeasure = function (actual, stats) {
-        fpsReadout.textContent = actual + " fps" + (stats ? (" | " + stats) : "");
-      };
-
-      var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
-      var lastTickMs = 0;
-      function emuLoop() {
-        var fps = runtime.targetFps || 0;
-        if (fps > 0) {
-          var step = 1000 / fps;
-          var now = Date.now();
-          if (now - lastTickMs >= step - 2) {
-            lastTickMs = now;
-            runtime.tick();
-          }
-        } else {
-          runtime.tick();
-        }
-        if (fps > 60) {
-          setTimeout(emuLoop, Math.max(4, Math.floor(1000 / fps)));
-        } else {
-          raf(emuLoop);
-        }
-      }
-      emuLoop();
-      
-      appendLog("Ready (Desktop Mode). Load or drag & drop a .vxp file.");
-    })();
-  </script>
+  <script src="mre_audio.js"></script>
+  <script src="app_ui.js"></script>
 </body>
-</html>
+              </html>
