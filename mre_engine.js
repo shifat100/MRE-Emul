@@ -523,10 +523,24 @@ MreRuntime.prototype.tick = function () {
     }
   }
   if (this.app.closing) {
-    this.runSysEvent(MRE_CONST.VM_MSG_QUIT, 0);
-    this.mem.sharedFree(this.app.memLocation);
-    this.app = null;
+  this.runSysEvent(MRE_CONST.VM_MSG_QUIT, 0);
+  this.mem.sharedFree(this.app.memLocation);
+  this.app = null;
+
+  var ua = (navigator.userAgent || "").toUpperCase();
+  var hasTouch = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+  var isKaiOrCloud = (ua.indexOf("KAIOS") !== -1) ||
+    (ua.indexOf("CLOUDPHONE") !== -1) ||
+    (ua.indexOf("CLOUDMOSA") !== -1) ||
+    (ua.indexOf("PUFFIN") !== -1) ||
+    (!hasTouch && window.screen && window.screen.width <= 480);
+
+  if (isKaiOrCloud) {
+    window.location.reload();
+  } else {
     this.log("App exited.");
+    if (typeof this.onExit === "function") this.onExit();
+  }
   }
   if (this.screenChanged) {
     this.updateCanvas();
