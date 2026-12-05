@@ -2,109 +2,30 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="MREmu">
   <title>MREmu ES5</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; padding: 0; width: 100%; height: 100%;
-      background: #141619; color: #e8eaed; font-family: system-ui, -apple-system, sans-serif;
-      overflow: hidden;
-    }
-
-    /* Desktop OS Layout */
-    .app-shell {
-      display: flex; flex-direction: column; width: 100%; height: 100%; padding: 12px; gap: 10px;
-    }
-    .desktop-toolbar {
-      display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
-      background: #1f2328; border: 1px solid #30363d; border-radius: 6px; padding: 8px 12px;
-      font-size: 13px;
-    }
-    .desktop-toolbar .title { font-weight: 700; margin-right: auto; color: #79c0ff; }
-    .desktop-toolbar label, .desktop-toolbar button {
-      background: #2b3137; color: #f0f6fc; border: 1px solid #444c56;
-      border-radius: 4px; padding: 5px 10px; cursor: pointer; font-size: 12px;
-    }
-    .desktop-toolbar label:hover, .desktop-toolbar button:hover { background: #373e47; }
-    .desktop-toolbar input[type="file"] { display: none; }
-
-    .workspace {
-      display: flex; flex: 1; gap: 14px; min-height: 0; align-items: flex-start;
-    }
-    .device-col {
-      display: flex; flex-direction: column; align-items: center; gap: 10px;
-      background: #1f2328; border: 1px solid #30363d; border-radius: 8px; padding: 12px;
-    }
-    canvas#screen {
-      display: block; width: 240px; height: 320px; background: #000;
-      border: 2px solid #444c56; image-rendering: pixelated; touch-action: none;
-    }
-    .pad {
-      display: grid; grid-template-columns: repeat(3, 72px); gap: 6px;
-    }
-    .pad button {
-      padding: 8px 4px; background: #2b3137; color: #f0f6fc;
-      border: 1px solid #444c56; border-radius: 4px; cursor: pointer; font-size: 12px;
-    }
-    .pad button:active { background: #8957e5; }
-
-    .log-col {
-      flex: 1; height: 100%; display: flex; flex-direction: column;
-      background: #0d1117; border: 1px solid #30363d; border-radius: 8px; overflow: hidden;
-    }
-    .log-header {
-      background: #161b22; padding: 6px 12px; font-size: 12px; font-weight: 600;
-      border-bottom: 1px solid #30363d; color: #8b949e;
-    }
-    #log {
-      flex: 1; padding: 10px; overflow-y: auto; font-family: monospace;
-      font-size: 12px; line-height: 1.45; white-space: pre-wrap; color: #c9d1d9;
-    }
-
-    /* KaiOS / Feature-Phone / Compact Mode: hide ALL desktop buttons & console log */
-    .kaios-prompt { display: none; }
-
-    body.kaios-mode .app-shell { padding: 0; gap: 0; align-items: center; justify-content: center; background: #000; }
-    body.kaios-mode .desktop-toolbar,
-    body.kaios-mode .pad,
-    body.kaios-mode .log-col { display: none !important; }
-    body.kaios-mode .workspace { width: 100%; height: 100%; justify-content: center; align-items: center; }
-    body.kaios-mode .device-col { padding: 0; border: none; background: #000; width: 100%; height: 100%; justify-content: center; }
-    body.kaios-mode canvas#screen {
-      border: none; width: 100vw; height: 100vh; max-width: 100%; max-height: 100%; object-fit: contain;
-    }
-    body.kaios-mode.no-app .kaios-prompt {
-      display: flex; position: fixed; inset: 0; background: #000; color: #fff;
-      flex-direction: column; align-items: center; justify-content: center;
-      text-align: center; font-size: 14px; padding: 12px; z-index: 10;
-    }
-    body.kaios-mode.no-app .kaios-prompt small { color: #8b949e; margin-top: 8px; font-size: 11px; }
-
-    @media (max-width: 540px) {
-      .app-shell { padding: 0; gap: 0; align-items: center; justify-content: center; background: #000; }
-      .desktop-toolbar, .pad, .log-col { display: none !important; }
-      .workspace { width: 100%; height: 100%; justify-content: center; align-items: center; }
-      .device-col { padding: 0; border: none; background: #000; width: 100%; height: 100%; justify-content: center; }
-      canvas#screen { border: none; width: 100vw; height: 100vh; object-fit: contain; }
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body class="no-app">
   <div class="app-shell">
+    <!-- Desktop Toolbar -->
     <div class="desktop-toolbar">
       <span class="title">MREmu ES5</span>
-      <label>Load .VXP<input type="file" id="vxpFile" accept=".vxp"></label>
+      <label>Install / Load .VXP<input type="file" id="vxpFile" accept=".vxp"></label>
       <label>Unifont (.bin)<input type="file" id="fontFile"></label>
+      <button id="toggleSymbianBtn">Symbian UI</button>
       <button id="shotBtn">Screenshot</button>
       <button id="dumpBtn">CPU Dump</button>
       <button id="clearSavesBtn">Clear Saves</button>
       <button id="clearLogBtn">Clear Log</button>
       <button id="scanKeysBtn">Scan Keys</button>
       <button id="copyLogBtn">Copy Log</button>
-      <span style="display:inline-flex;align-items:center;gap:4px;background:#2b3137;border:1px solid #444c56;border-radius:4px;padding:3px 8px;font-size:12px;">
+      <span class="fps-box">
         FPS:
-        <select id="fpsSelect" style="background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
+        <select id="fpsSelect">
           <option value="0">Auto</option>
           <option value="10">10</option>
           <option value="15">15</option>
@@ -115,15 +36,16 @@
           <option value="60">60</option>
           <option value="custom">Custom</option>
         </select>
-        <input type="number" id="fpsCustom" min="1" max="120" value="30" style="display:none;width:48px;background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
-        <select id="fpsMode" style="background:#161b22;color:#f0f6fc;border:1px solid #444c56;border-radius:3px;padding:2px 4px;font-size:12px;">
+        <input type="number" id="fpsCustom" min="1" max="120" value="30">
+        <select id="fpsMode">
           <option value="force">Force Timer</option>
           <option value="cap">Cap Only</option>
         </select>
-        <span id="fpsReadout" style="color:#7ee787;font-family:monospace;min-width:48px;text-align:right;">-- fps</span>
+        <span id="fpsReadout">-- fps</span>
       </span>
     </div>
 
+    <!-- Desktop Workspace -->
     <div class="workspace">
       <div class="device-col">
         <canvas id="screen" width="240" height="320"></canvas>
@@ -137,12 +59,106 @@
     </div>
   </div>
 
-  <!-- Shown only on KaiOS/small screen before a VXP is launched -->
-  <div class="kaios-prompt" id="kaiosPrompt">
-    <div>MREmu</div>
-    <small>Press OK / Enter to select a .vxp file</small>
+  <!-- Symbian S60 UI Shell (Auto on iOS / Mobile / KaiOS, or Toggleable on Desktop) -->
+  <div class="symbian-shell" id="symbianShell">
+    <!-- Top Status Pane -->
+    <div class="sym-status-pane">
+      <div class="sym-status-top">
+        <div class="sym-signal" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+          <em class="sym-net">MRE 3G</em>
+        </div>
+        <div class="sym-clock" id="symClock">12:00</div>
+        <div class="sym-battery" aria-hidden="true">
+          <div class="sym-bat-body"><div class="sym-bat-fill"></div></div>
+          <div class="sym-bat-tip"></div>
+        </div>
+      </div>
+      <div class="sym-title-bar">
+        <span class="sym-title-badge">S60</span>
+        <span class="sym-title-text" id="symTitle">Applications</span>
+        <span class="sym-count-pill" id="symAppCount">0</span>
+      </div>
+    </div>
+
+    <!-- Main Symbian Content Area -->
+    <div class="sym-main-pane">
+      <!-- Installed Apps View -->
+      <div class="sym-view sym-apps-view" id="symAppsView">
+        <div class="sym-app-list" id="symAppList"></div>
+        <div class="sym-empty-state" id="symEmptyState">
+          <div class="sym-empty-icon">VXP</div>
+          <div class="sym-empty-title">No Applications Installed</div>
+          <div class="sym-empty-desc">Tap "Install .vxp" below or open Options &gt; Install .vxp. Installed apps stay saved in IndexedDB.</div>
+          <button type="button" class="sym-primary-btn" id="symEmptyInstallBtn">Install .vxp</button>
+        </div>
+      </div>
+
+      <!-- Running Emulator View -->
+      <div class="sym-view sym-runner-view" id="symRunnerView">
+        <div class="sym-canvas-stage" id="symCanvasStage"></div>
+        <div class="sym-vpad" id="symVpad">
+          <div class="sym-vpad-top">
+            <div class="sym-vpad-side">
+              <button type="button" class="sym-hw-btn" data-key="LSK">LSK</button>
+              <button type="button" class="sym-hw-btn" data-key="CLR">Clear</button>
+            </div>
+            <div class="sym-dpad">
+              <button type="button" class="sym-dpad-btn up" data-key="UP">&#9650;</button>
+              <button type="button" class="sym-dpad-btn left" data-key="LEFT">&#9664;</button>
+              <button type="button" class="sym-dpad-btn ok" data-key="OK">OK</button>
+              <button type="button" class="sym-dpad-btn right" data-key="RIGHT">&#9654;</button>
+              <button type="button" class="sym-dpad-btn down" data-key="DOWN">&#9660;</button>
+            </div>
+            <div class="sym-vpad-side">
+              <button type="button" class="sym-hw-btn" data-key="RSK">RSK</button>
+              <button type="button" class="sym-hw-btn" data-key="BACK">Back</button>
+            </div>
+          </div>
+          <div class="sym-numpad" id="symNumpad">
+            <button type="button" data-key="1">1</button>
+            <button type="button" data-key="2">2<span>ABC</span></button>
+            <button type="button" data-key="3">3<span>DEF</span></button>
+            <button type="button" data-key="4">4<span>GHI</span></button>
+            <button type="button" data-key="5">5<span>JKL</span></button>
+            <button type="button" data-key="6">6<span>MNO</span></button>
+            <button type="button" data-key="7">7<span>PQRS</span></button>
+            <button type="button" data-key="8">8<span>TUV</span></button>
+            <button type="button" data-key="9">9<span>WXYZ</span></button>
+            <button type="button" data-key="*">*</button>
+            <button type="button" data-key="0">0<span>+</span></button>
+            <button type="button" data-key="#">#</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cascading Symbian Options Menu Overlay -->
+      <div class="sym-menu-backdrop" id="symMenuBackdrop">
+        <div class="sym-menu-panel" id="symMenuPanel">
+          <div class="sym-menu-header" id="symMenuHeader">Options</div>
+          <div class="sym-menu-items" id="symMenuItems"></div>
+        </div>
+      </div>
+
+      <!-- Symbian Modal Dialog (Details / Rename / Confirm / About) -->
+      <div class="sym-dialog-backdrop" id="symDialogBackdrop">
+        <div class="sym-dialog" id="symDialog">
+          <div class="sym-dialog-title" id="symDialogTitle">Info</div>
+          <div class="sym-dialog-body" id="symDialogBody"></div>
+          <div class="sym-dialog-actions" id="symDialogActions"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Contextual Bottom Softkey Bar -->
+    <div class="sym-softkey-bar">
+      <button type="button" class="sym-softkey sym-lsk" id="symLskBtn">Options</button>
+      <button type="button" class="sym-softkey sym-csk" id="symCskBtn">Open</button>
+      <button type="button" class="sym-softkey sym-rsk" id="symRskBtn">Exit</button>
+    </div>
   </div>
 
+  <!-- Existing MREmu ES5 Core Scripts -->
   <script src="mre_constants.js"></script>
   <script src="zlib_es5.js"></script>
   <script src="font_es5.js"></script>
@@ -153,282 +169,12 @@
   <script src="mre_ext.js"></script>
   <script src="mre_ext2.js"></script>
   <script src="mre_fix.js"></script>
-<script src="mre_perf.js"></script>
+  <script src="mre_perf.js"></script>
   <script src="mre_jit.js"></script>
-<script src="mre_audio.js"></script>
-  <script>
-    (function () {
-      var ua = (navigator.userAgent || "").toUpperCase();
-      var isKaiOS = (ua.indexOf("KAIOS") !== -1) || (window.innerWidth <= 540);
-      if (isKaiOS) {
-        document.body.className += " kaios-mode";
-      }
+  <script src="mre_audio.js"></script>
 
-      var logEl = document.getElementById("log");
-      function appendLog(msg) {
-        if (isKaiOS) return;
-        logEl.textContent += msg + "\n";
-        logEl.scrollTop = logEl.scrollHeight;
-      }
-
-      var canvas = document.getElementById("screen");
-      var runtime = new MreRuntime(canvas, appendLog);
-      var vxpInput = document.getElementById("vxpFile");
-
-      function loadVxpFile(file) {
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          try {
-            document.body.className = document.body.className.replace(/\bno-app\b/g, "");
-            runtime.launch(new Uint8Array(ev.target.result), file.name);
-          } catch (err) {
-            appendLog("ERROR: " + err.message);
-          }
-        };
-        reader.readAsArrayBuffer(file);
-      }
-
-      vxpInput.onchange = function (e) { loadVxpFile(e.target.files[0]); };
-
-      document.getElementById("kaiosPrompt").onclick = function () { vxpInput.click(); };
-
-      window.ondragover = function (e) { e.preventDefault(); };
-      window.ondrop = function (e) {
-        e.preventDefault();
-        if (e.dataTransfer && e.dataTransfer.files.length) loadVxpFile(e.dataTransfer.files[0]);
-      };
-
-      document.getElementById("fontFile").onchange = function (e) {
-        var file = e.target.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-          runtime.unifontBin = new Uint8Array(ev.target.result);
-          appendLog("Loaded Unifont (" + runtime.unifontBin.length + " bytes)");
-        };
-        reader.readAsArrayBuffer(file);
-      };
-
-      document.getElementById("shotBtn").onclick = function () {
-        var a = document.createElement("a");
-        a.download = "mremu_screenshot.png";
-        a.href = canvas.toDataURL("image/png");
-        a.click();
-      };
-
-      document.getElementById("dumpBtn").onclick = function () {
-        if (runtime.cpu && runtime.cpu.dumpState) runtime.cpu.dumpState("MANUAL DUMP");
-      };
-
-      document.getElementById("clearSavesBtn").onclick = function () {
-        var keys = [];
-        for (var i = 0; i < localStorage.length; i++) {
-          var k = localStorage.key(i);
-          if (k && k.indexOf("mremu_es5_vfs_") === 0) keys.push(k);
-        }
-        for (var j = 0; j < keys.length; j++) localStorage.removeItem(keys[j]);
-        runtime.vfs = {};
-        appendLog("Cleared " + keys.length + " saved file(s).");
-      };
-
-      document.getElementById("clearLogBtn").onclick = function () { logEl.textContent = ""; };
-document.getElementById("scanKeysBtn").onclick = function () {
-        if (runtime.scanKeyHandlerConstants) runtime.scanKeyHandlerConstants();
-      };
-
-      document.getElementById("copyLogBtn").onclick = function () {
-        var text = logEl.textContent || "";
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text);
-        } else {
-          var ta = document.createElement("textarea");
-          ta.value = text;
-          ta.style.position = "fixed";
-          ta.style.left = "-9999px";
-          document.body.appendChild(ta);
-          ta.select();
-          try { document.execCommand("copy"); } catch (e) {}
-          document.body.removeChild(ta);
-        }
-      };
-      /* Desktop On-Screen Keypad */
-      var buttons = [
-        ["LSK", MRE_CONST.VM_KEY_LEFT_SOFTKEY], ["UP", MRE_CONST.VM_KEY_UP], ["RSK", MRE_CONST.VM_KEY_RIGHT_SOFTKEY],
-        ["LEFT", MRE_CONST.VM_KEY_LEFT], ["OK", MRE_CONST.VM_KEY_OK], ["RIGHT", MRE_CONST.VM_KEY_RIGHT],
-        ["CLR", MRE_CONST.VM_KEY_CLEAR], ["DOWN", MRE_CONST.VM_KEY_DOWN], ["BACK", MRE_CONST.VM_KEY_BACK],
-        ["1", MRE_CONST.VM_KEY_NUM1], ["2", MRE_CONST.VM_KEY_NUM2], ["3", MRE_CONST.VM_KEY_NUM3],
-        ["4", MRE_CONST.VM_KEY_NUM4], ["5", MRE_CONST.VM_KEY_NUM5], ["6", MRE_CONST.VM_KEY_NUM6],
-        ["7", MRE_CONST.VM_KEY_NUM7], ["8", MRE_CONST.VM_KEY_NUM8], ["9", MRE_CONST.VM_KEY_NUM9],
-        ["*", MRE_CONST.VM_KEY_STAR], ["0", MRE_CONST.VM_KEY_NUM0], ["#", MRE_CONST.VM_KEY_POUND]
-      ];
-      var pad = document.getElementById("keypad");
-      for (var i = 0; i < buttons.length; i++) {
-        (function (label, code) {
-          var btn = document.createElement("button");
-          btn.textContent = label;
-          btn.onmousedown = function () { runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, code); };
-          btn.onmouseup = function () { runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, code); };
-          btn.ontouchstart = function (ev) { ev.preventDefault(); runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, code); };
-          btn.ontouchend = function (ev) { ev.preventDefault(); runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, code); };
-          pad.appendChild(btn);
-        })(buttons[i][0], buttons[i][1]);
-      }
-
-      /* OS-Friendly Keyboard Mapping (KaiOS physical keys + Desktop Windows/Linux/macOS) */
-      var namedKeys = {
-        "ArrowUp": MRE_CONST.VM_KEY_UP,
-        "ArrowDown": MRE_CONST.VM_KEY_DOWN,
-        "ArrowLeft": MRE_CONST.VM_KEY_LEFT,
-        "ArrowRight": MRE_CONST.VM_KEY_RIGHT,
-        "Enter": MRE_CONST.VM_KEY_OK,
-        "SoftLeft": MRE_CONST.VM_KEY_LEFT_SOFTKEY,
-        "SoftRight": MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
-        "Backspace": MRE_CONST.VM_KEY_CLEAR,
-        "Clear": MRE_CONST.VM_KEY_CLEAR,
-        "Escape": MRE_CONST.VM_KEY_BACK,
-        "*": MRE_CONST.VM_KEY_STAR,
-        "#": MRE_CONST.VM_KEY_POUND,
-        "0": MRE_CONST.VM_KEY_NUM0, "1": MRE_CONST.VM_KEY_NUM1, "2": MRE_CONST.VM_KEY_NUM2,
-        "3": MRE_CONST.VM_KEY_NUM3, "4": MRE_CONST.VM_KEY_NUM4, "5": MRE_CONST.VM_KEY_NUM5,
-        "6": MRE_CONST.VM_KEY_NUM6, "7": MRE_CONST.VM_KEY_NUM7, "8": MRE_CONST.VM_KEY_NUM8,
-        "9": MRE_CONST.VM_KEY_NUM9
-      };
-      var codeKeys = {
-        38: MRE_CONST.VM_KEY_UP, 40: MRE_CONST.VM_KEY_DOWN,
-        37: MRE_CONST.VM_KEY_LEFT, 39: MRE_CONST.VM_KEY_RIGHT,
-        13: MRE_CONST.VM_KEY_OK, 8: MRE_CONST.VM_KEY_CLEAR,
-        27: MRE_CONST.VM_KEY_BACK, 191: MRE_CONST.VM_KEY_LEFT_SOFTKEY,
-        16: MRE_CONST.VM_KEY_RIGHT_SOFTKEY,
-        48: MRE_CONST.VM_KEY_NUM0, 49: MRE_CONST.VM_KEY_NUM1, 50: MRE_CONST.VM_KEY_NUM2,
-        51: MRE_CONST.VM_KEY_NUM3, 52: MRE_CONST.VM_KEY_NUM4, 53: MRE_CONST.VM_KEY_NUM5,
-        54: MRE_CONST.VM_KEY_NUM6, 55: MRE_CONST.VM_KEY_NUM7, 56: MRE_CONST.VM_KEY_NUM8,
-        57: MRE_CONST.VM_KEY_NUM9,
-        96: MRE_CONST.VM_KEY_NUM0, 97: MRE_CONST.VM_KEY_NUM1, 98: MRE_CONST.VM_KEY_NUM2,
-        99: MRE_CONST.VM_KEY_NUM3, 100: MRE_CONST.VM_KEY_NUM4, 101: MRE_CONST.VM_KEY_NUM5,
-        102: MRE_CONST.VM_KEY_NUM6, 103: MRE_CONST.VM_KEY_NUM7, 104: MRE_CONST.VM_KEY_NUM8,
-        105: MRE_CONST.VM_KEY_NUM9, 106: MRE_CONST.VM_KEY_STAR, 111: MRE_CONST.VM_KEY_STAR
-      };
-
-      function resolveKey(e) {
-        if (e.key && namedKeys[e.key] !== undefined) return namedKeys[e.key];
-        return codeKeys[e.keyCode];
-      }
-
-      window.onkeydown = function (e) {
-        if (!runtime.app && isKaiOS && (e.key === "Enter" || e.keyCode === 13 || e.key === "SoftLeft")) {
-          e.preventDefault();
-          vxpInput.click();
-          return;
-        }
-        var k = resolveKey(e);
-        if (k !== undefined) {
-          e.preventDefault();
-          runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, k);
-        }
-      };
-
-      window.onkeyup = function (e) {
-        var k = resolveKey(e);
-        if (k !== undefined) {
-          e.preventDefault();
-          runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, k);
-        }
-      };
-
-      /* Touch & Mouse Pen Input */
-      var penDown = false;
-      function canvasPos(clientX, clientY) {
-        var r = canvas.getBoundingClientRect();
-        return [
-          Math.floor((clientX - r.left) * MRE_CONST.SCREEN_WIDTH / r.width),
-          Math.floor((clientY - r.top) * MRE_CONST.SCREEN_HEIGHT / r.height)
-        ];
-      }
-      canvas.onmousedown = function (e) {
-        penDown = true;
-        var p = canvasPos(e.clientX, e.clientY);
-        runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_TAP, p[0], p[1]);
-      };
-      canvas.onmousemove = function (e) {
-        if (!penDown) return;
-        var p = canvasPos(e.clientX, e.clientY);
-        runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_MOVE, p[0], p[1]);
-      };
-      window.addEventListener("mouseup", function (e) {
-        if (!penDown) return;
-        penDown = false;
-        var p = canvasPos(e.clientX, e.clientY);
-        runtime.pushPenEvent(MRE_CONST.VM_PEN_EVENT_RELEASE, p[0], p[1]);
-      });
-
-      /* Per-App FPS UI Binding */
-      var fpsSelect = document.getElementById("fpsSelect");
-      var fpsCustom = document.getElementById("fpsCustom");
-      var fpsMode = document.getElementById("fpsMode");
-      var fpsReadout = document.getElementById("fpsReadout");
-
-      function applyUiFps() {
-        var val = fpsSelect.value;
-        var fps = 0;
-        if (val === "custom") {
-          fpsCustom.style.display = "inline-block";
-          fps = parseInt(fpsCustom.value, 10) || 30;
-        } else {
-          fpsCustom.style.display = "none";
-          fps = parseInt(val, 10) || 0;
-        }
-        runtime.setAppFps(fps, fpsMode.value, false);
-      }
-
-      fpsSelect.onchange = applyUiFps;
-      fpsCustom.onchange = applyUiFps;
-      fpsCustom.oninput = applyUiFps;
-      fpsMode.onchange = applyUiFps;
-
-      runtime.onFpsConfigLoaded = function (fps, mode) {
-        fpsMode.value = mode || "force";
-        var presets = ["0", "10", "15", "20", "25", "30", "45", "60"];
-        var s = String(fps || 0);
-        if (presets.indexOf(s) !== -1) {
-          fpsSelect.value = s;
-          fpsCustom.style.display = "none";
-        } else {
-          fpsSelect.value = "custom";
-          fpsCustom.value = s;
-          fpsCustom.style.display = "inline-block";
-        }
-        fpsReadout.textContent = "-- fps";
-      };
-
-      runtime.onFpsMeasure = function (actual, stats) {
-        fpsReadout.textContent = actual + " fps" + (stats ? (" | " + stats) : "");
-      };
-
-      var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
-      var lastTickMs = 0;
-      function emuLoop() {
-        var fps = runtime.targetFps || 0;
-        if (fps > 0) {
-          var step = 1000 / fps;
-          var now = Date.now();
-          if (now - lastTickMs >= step - 2) {
-            lastTickMs = now;
-            runtime.tick();
-          }
-        } else {
-          runtime.tick();
-        }
-        if (fps > 60) {
-          setTimeout(emuLoop, Math.max(4, Math.floor(1000 / fps)));
-        } else {
-          raf(emuLoop);
-        }
-      }
-      emuLoop();
-      
-      appendLog("Ready (Desktop Mode). Load or drag & drop a .vxp file.");
-    })();
-  </script>
+  <!-- Separated Storage & UI Controller (ES5) -->
+  <script src="vxp_store.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
