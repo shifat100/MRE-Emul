@@ -180,6 +180,117 @@ canvas#screen {
   -webkit-user-select: text;
 }
 
+/* ================= Desktop Virtual File Manager Modal ================= */
+.desk-vfs-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 60;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.desk-vfs-backdrop.open {
+  display: flex;
+}
+
+.desk-vfs-modal {
+  width: 100%;
+  max-width: 560px;
+  height: 440px;
+  max-height: 85vh;
+  background: #161b22;
+  border: 1px solid #3d4856;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.desk-vfs-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: #1f2630;
+  border-bottom: 1px solid #30363d;
+  font-size: 14px;
+  font-weight: 600;
+  color: #79c0ff;
+}
+
+.desk-vfs-header button,
+.desk-vfs-toolbar button,
+.desk-vfs-toolbar select {
+  background: #2b3137;
+  color: #f0f6fc;
+  border: 1px solid #444c56;
+  border-radius: 4px;
+  padding: 5px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.desk-vfs-toolbar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #30363d;
+  background: #12161c;
+  flex-wrap: wrap;
+}
+
+.desk-vfs-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.desk-vfs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 5px;
+  border-bottom: 1px solid #21262d;
+  font-size: 13px;
+}
+
+.desk-vfs-row:hover {
+  background: #1f2630;
+}
+
+.desk-vfs-name {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk-vfs-size {
+  font-size: 11px;
+  color: #8b949e;
+  margin-right: 6px;
+}
+
+.desk-vfs-row button {
+  background: #2b3137;
+  color: #e6edf3;
+  border: 1px solid #444c56;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.desk-vfs-row button.danger {
+  border-color: #6e3636;
+  color: #ffa198;
+}
+
 /* ================= Symbian UI ================= */
 .symbian-shell {
   display: none;
@@ -206,7 +317,6 @@ body.symbian-mode .symbian-shell {
   overflow: hidden;
 }
 
-/* Clean Title Pane (No signal, clock or battery bars) */
 .sym-status-pane {
   padding-top: env(safe-area-inset-top, 0px);
   background: linear-gradient(180deg, #243447 0%, #141f2c 100%);
@@ -240,7 +350,6 @@ body.symbian-mode .symbian-shell {
   padding: 1px 7px;
 }
 
-/* Main Symbian Content Pane */
 .sym-main-pane {
   position: relative;
   flex: 1;
@@ -262,13 +371,15 @@ body.symbian-mode .symbian-shell {
 }
 
 /* Installed Apps List & Grid */
-.sym-apps-view {
+.sym-apps-view,
+.sym-files-view {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding: 6px;
 }
 
-.sym-app-list {
+.sym-app-list,
+.sym-file-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -281,7 +392,8 @@ body.symbian-mode .symbian-shell {
   padding: 4px;
 }
 
-.sym-app-item {
+.sym-app-item,
+.sym-file-item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -293,7 +405,8 @@ body.symbian-mode .symbian-shell {
   touch-action: manipulation;
 }
 
-.sym-app-item.selected {
+.sym-app-item.selected,
+.sym-file-item.selected {
   background: linear-gradient(180deg, #2b6fb8 0%, #17467a 100%);
   border-color: #6ab4ff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -319,6 +432,27 @@ body.symbian-mode .symbian-shell {
 .sym-app-list.grid-mode .sym-app-icon {
   width: 44px;
   height: 44px;
+}
+
+.sym-file-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background: #172536;
+  border: 1px solid #3c5d82;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8cc9ff;
+  flex-shrink: 0;
+}
+
+.sym-file-badge.folder {
+  background: #3a3118;
+  border-color: #8f7224;
+  color: #ffd466;
 }
 
 .sym-app-meta {
@@ -349,7 +483,8 @@ body.symbian-mode .symbian-shell {
   text-overflow: ellipsis;
 }
 
-.sym-app-item.selected .sym-app-sub {
+.sym-app-item.selected .sym-app-sub,
+.sym-file-item.selected .sym-app-sub {
   color: #d6ebff;
 }
 
@@ -361,6 +496,33 @@ body.symbian-mode .symbian-shell {
 .sym-app-chevron {
   font-size: 14px;
   color: #7ea7cf;
+}
+
+/* Drive Tabs in Symbian File Manager */
+.sym-drive-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
+}
+
+.sym-drive-tab {
+  flex: 1;
+  padding: 7px 6px;
+  border-radius: 5px;
+  border: 1px solid #354c66;
+  background: #15202d;
+  color: #adc4dc;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sym-drive-tab.active {
+  background: linear-gradient(180deg, #2d6eb3 0%, #1a497d 100%);
+  border-color: #6ab4ff;
+  color: #fff;
 }
 
 /* Empty State */
@@ -456,7 +618,6 @@ body.symbian-mode canvas#screen {
   border: none;
 }
 
-/* Minimal Touch-Only Keypad On/Off Button (Hidden on KaiOS/Feature Phones) */
 .sym-keypad-toggle {
   display: none;
   position: absolute;
@@ -481,7 +642,6 @@ body.touch-device .sym-keypad-toggle {
   justify-content: center;
 }
 
-/* Touch Virtual Keypad (Only on iOS / Android; hidden on KaiOS/Feature Phones) */
 .sym-vpad {
   background: linear-gradient(180deg, #161f2b 0%, #0e141c 100%);
   border-top: 1px solid #2c3e52;
@@ -712,6 +872,23 @@ body.kaios-mode .sym-keypad-toggle {
   color: #dce7f3;
 }
 
+.sym-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.sym-dialog-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #0d141d;
+  border: 1px solid rgba(150, 190, 230, 0.35);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
 .sym-dialog-body input[type="text"] {
   width: 100%;
   margin-top: 8px;
@@ -748,7 +925,7 @@ body.kaios-mode .sym-keypad-toggle {
   color: #7cc0ff;
 }
 
-/* Bottom Softkey Bar (Only on App List / Menus) */
+/* Bottom Softkey Bar */
 .sym-softkey-bar {
   display: flex;
   align-items: stretch;
@@ -795,4 +972,4 @@ body.kaios-mode .sym-keypad-toggle {
 body.kaios-mode .sym-softkey {
   height: 30px;
   font-size: 12px;
-  }
+}
