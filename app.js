@@ -5,9 +5,12 @@
   var isKaiOS = (ua.indexOf("KAIOS") !== -1);
   var isIOS = /IPAD|IPHONE|IPOD/.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  var isCompact = isKaiOS || isIOS || (window.innerWidth <= 600);
+  var isAndroid = (ua.indexOf("ANDROID") !== -1);
+  var isTouchDevice = !isKaiOS && (isIOS || isAndroid);
+  var isCompact = isKaiOS || isTouchDevice || (window.innerWidth <= 600);
+  var isKeypadPhone = isKaiOS || (!isTouchDevice && isCompact);
 
-  var symbianActive = isIOS || isKaiOS || isCompact;
+  var symbianActive = isCompact;
 
   var logEl = document.getElementById("log");
   var canvas = document.getElementById("screen");
@@ -16,13 +19,24 @@
   var vxpInput = document.getElementById("vxpFile");
   var fontInput = document.getElementById("fontFile");
 
-  // On iOS, accept=".vxp" often grays out files in the iOS Files picker
+  // iOS Safari Files picker often grays out .vxp if accept=".vxp" is present
   if (isIOS) {
     vxpInput.removeAttribute("accept");
   }
 
-  if (isKaiOS) {
-    document.body.className += " kaios-mode";
+  if (isKaiOS) document.body.className += " kaios-mode";
+  if (isTouchDevice) document.body.className += " touch-device";
+  if (isKeypadPhone || !isTouchDevice) document.body.className += " keypad-device";
+
+  function addBodyClass(cls) {
+    if ((" " + document.body.className + " ").indexOf(" " + cls + " ") === -1) {
+      document.body.className = (document.body.className + " " + cls).replace(/^\s+|\s+$/g, "");
+    }
+  }
+
+  function removeBodyClass(cls) {
+    var re = new RegExp("(^|\\s)" + cls + "(?=\\s|$)", "g");
+    document.body.className = document.body.className.replace(re, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
   }
 
   function appendLog(msg) {
@@ -34,6 +48,7 @@
   /* ================= Runtime Management ================= */
   var cachedUnifont = null;
   var emuRunning = false;
+  var historyPushedForGame = false;
   var runtime = createRuntime();
 
   function createRuntime() {
@@ -63,6 +78,7 @@
 
   function resetRuntime() {
     emuRunning = false;
+    removeBodyClass("app-running");
     try {
       if (runtime && typeof runtime.stop === "function") runtime.stop();
     } catch (e) {}
@@ -76,29 +92,42 @@
 
   function launchBytes(uint8Bytes, fileName, displayName) {
     resetRuntime();
-    document.body.className = document.body.className.replace(/\bno-app\b/g, "");
+    removeBodyClass("no-app");
     runtime.launch(uint8Bytes, fileName);
     emuRunning = true;
     currentRunningName = displayName || fileName;
     if (symbianActive) {
-      showSymbianRunner(currentRunningName);
+      showSymbianRunner();
+      if (!historyPushedForGame && window.history && window.history.pushState) {
+        try {
+          window.history.pushState({ mremuRunning: true }, "");
+          historyPushedForGame = true;
+        } catch (e) {}
+      }
     }
   }
 
-  /* ================= Mode Switching (Desktop <-> Symbian UI) ================= */
+  window.addEventListener("popstate", function () {
+    if (emuRunning && symbianActive) {
+      historyPushedForGame = false;
+      resetRuntime();
+      showSymbianApps();
+    }
+  });
+
+  /* ================= Mode Switching ================= */
   function syncCanvasLocation() {
     if (symbianActive) {
       if (canvas.parentNode !== symCanvasStage) {
-        symCanvasStage.appendChild(canvas);
+        symCanvasStage.insertBefore(canvas, symCanvasStage.firstChild);
       }
-      if (document.body.className.indexOf("symbian-mode") === -1) {
-        document.body.className += " symbian-mode";
-      }
+      addBodyClass("symbian-mode");
     } else {
       if (canvas.parentNode !== deviceCol) {
         deviceCol.insertBefore(canvas, deviceCol.firstChild);
       }
-      document.body.className = document.body.className.replace(/\bsymbian-mode\b/g, "");
+      removeBodyClass("symbian-mode");
+      removeBodyClass("app-running");
     }
   }
 
@@ -106,7 +135,7 @@
     symbianActive = !symbianActive;
     syncCanvasLocation();
     if (symbianActive) {
-      if (emuRunning) showSymbianRunner(currentRunningName);
+      if (emuRunning) showSymbianRunner();
       else showSymbianApps();
     }
   };
@@ -130,10 +159,9 @@
         refreshInstalledApps(record.id, function () {
           if (symbianActive) {
             if (!emuRunning) {
-              // Stay on list or ask? Symbian installs and highlights or opens directly:
               showSymbianDialog(
                 "Installed",
-                "'" + escapeHtml(record.name) + "' installed successfully. Open now?",
+                "'" + escapeHtml(record.name) + "' installed. Open now?",
                 [
                   { label: "Open", primary: true, action: function () { openInstalledApp(record); } },
                   { label: "Later", action: function () {} }
@@ -267,7 +295,7 @@
   fpsCustom.oninput = applyUiFps;
   fpsMode.onchange = applyUiFps;
 
-  /* ================= Mouse & iOS Touch Pen Input ================= */
+  /* ================= Mouse & Touch Pen Input ================= */
   var penDown = false;
   function canvasPos(clientX, clientY) {
     var r = canvas.getBoundingClientRect();
@@ -323,8 +351,7 @@
     }
   }, { passive: false });
 
-  /* ================= Symbian S60 UI Controller ================= */
-  var symClockEl = document.getElementById("symClock");
+  /* ================= Symbian UI Controller ================= */
   var symTitleEl = document.getElementById("symTitle");
   var symAppCountEl = document.getElementById("symAppCount");
   var symAppsView = document.getElementById("symAppsView");
@@ -333,6 +360,7 @@
   var symEmptyStateEl = document.getElementById("symEmptyState");
   var symVpadEl = document.getElementById("symVpad");
   var symNumpadEl = document.getElementById("symNumpad");
+  var symKeypadToggle = document.getElementById("symKeypadToggle");
   var symMenuBackdrop = document.getElementById("symMenuBackdrop");
   var symMenuHeader = document.getElementById("symMenuHeader");
   var symMenuItemsEl = document.getElementById("symMenuItems");
@@ -346,22 +374,13 @@
 
   var installedApps = [];
   var selectedIndex = 0;
-  var viewMode = "list"; // "list" | "grid"
-  var sortMode = "recent"; // "recent" | "name" | "played"
-  var keypadMode = "full"; // "full" | "dpad" | "hidden"
-  var currentScreen = "apps"; // "apps" | "runner"
+  var viewMode = "list";
+  var sortMode = "recent";
+  var keypadMode = isTouchDevice ? "full" : "hidden"; // "full" | "dpad" | "hidden"
+  var currentScreen = "apps";
   var currentRunningName = "";
   var menuStack = [];
   var activeDialog = null;
-
-  function updateClock() {
-    var d = new Date();
-    var h = d.getHours();
-    var m = d.getMinutes();
-    symClockEl.textContent = (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
-  }
-  updateClock();
-  setInterval(updateClock, 15000);
 
   function escapeHtml(s) {
     return String(s || "")
@@ -483,7 +502,7 @@
   }
 
   function applyKeypadVisibility() {
-    if (isKaiOS || keypadMode === "hidden") {
+    if (!isTouchDevice || keypadMode === "hidden") {
       symVpadEl.className = "sym-vpad hidden";
     } else if (keypadMode === "dpad") {
       symVpadEl.className = "sym-vpad";
@@ -494,8 +513,14 @@
     }
   }
 
+  symKeypadToggle.onclick = function () {
+    keypadMode = (keypadMode === "hidden") ? "full" : (keypadMode === "full" ? "dpad" : "hidden");
+    applyKeypadVisibility();
+  };
+
   function showSymbianApps() {
     currentScreen = "apps";
+    removeBodyClass("app-running");
     symTitleEl.textContent = "Applications";
     symAppsView.className = "sym-view sym-apps-view active";
     symRunnerView.className = "sym-view sym-runner-view";
@@ -503,13 +528,14 @@
     updateSoftkeys();
   }
 
-  function showSymbianRunner(appName) {
+  function showSymbianRunner() {
     currentScreen = "runner";
-    symTitleEl.textContent = appName || "Running App";
+    closeAllMenus();
+    closeSymbianDialog();
+    addBodyClass("app-running");
     symAppsView.className = "sym-view sym-apps-view";
     symRunnerView.className = "sym-view sym-runner-view active";
     applyKeypadVisibility();
-    updateSoftkeys();
   }
 
   /* ================= Contextual Softkeys & Cascading Menus ================= */
@@ -526,15 +552,9 @@
       symRskBtn.textContent = menuStack.length > 1 ? "Back" : "Cancel";
       return;
     }
-    if (currentScreen === "runner") {
-      symLskBtn.textContent = "Options";
-      symCskBtn.textContent = "Keypad";
-      symRskBtn.textContent = "Close";
-    } else {
-      symLskBtn.textContent = "Options";
-      symCskBtn.textContent = installedApps.length > 0 ? "Open" : "Install";
-      symRskBtn.textContent = symbianActive && !isIOS && !isKaiOS ? "Desktop" : "Info";
-    }
+    symLskBtn.textContent = "Options";
+    symCskBtn.textContent = installedApps.length > 0 ? "Open" : "Install";
+    symRskBtn.textContent = (!isTouchDevice && !isKaiOS) ? "Desktop" : "About";
   }
 
   function buildAppsRootMenu() {
@@ -562,24 +582,15 @@
           items: [
             {
               label: "App Details",
-              action: function () {
-                closeAllMenus();
-                showAppDetailsDialog(sel);
-              }
+              action: function () { closeAllMenus(); showAppDetailsDialog(sel); }
             },
             {
               label: "Rename",
-              action: function () {
-                closeAllMenus();
-                showRenameDialog(sel);
-              }
+              action: function () { closeAllMenus(); showRenameDialog(sel); }
             },
             {
               label: "Uninstall",
-              action: function () {
-                closeAllMenus();
-                showUninstallDialog(sel);
-              }
+              action: function () { closeAllMenus(); showUninstallDialog(sel); }
             }
           ]
         };
@@ -632,177 +643,77 @@
       }
     });
 
-    items.push(buildSettingsSubmenuItem());
+    items.push({
+      label: "Settings",
+      submenu: function () {
+        var curFps = runtime.targetFps || 0;
+        var curMode = fpsMode.value || "force";
+        var sItems = [
+          {
+            label: "Load Unifont (.bin)",
+            action: function () { closeAllMenus(); fontInput.click(); }
+          },
+          {
+            label: "FPS Target",
+            submenu: function () {
+              return {
+                title: "FPS Target",
+                items: [
+                  { label: "Auto", checked: curFps === 0, action: function () { setFpsPreset(0); closeAllMenus(); } },
+                  { label: "15 FPS", checked: curFps === 15, action: function () { setFpsPreset(15); closeAllMenus(); } },
+                  { label: "20 FPS", checked: curFps === 20, action: function () { setFpsPreset(20); closeAllMenus(); } },
+                  { label: "30 FPS", checked: curFps === 30, action: function () { setFpsPreset(30); closeAllMenus(); } },
+                  { label: "60 FPS", checked: curFps === 60, action: function () { setFpsPreset(60); closeAllMenus(); } }
+                ]
+              };
+            }
+          },
+          {
+            label: "Timer Mode",
+            submenu: function () {
+              return {
+                title: "Timer Mode",
+                items: [
+                  { label: "Force Timer", checked: curMode === "force", action: function () { fpsMode.value = "force"; applyUiFps(); closeAllMenus(); } },
+                  { label: "Cap Only", checked: curMode === "cap", action: function () { fpsMode.value = "cap"; applyUiFps(); closeAllMenus(); } }
+                ]
+              };
+            }
+          },
+          {
+            label: "Clear App Saves",
+            action: function () {
+              closeAllMenus();
+              var n = clearAppSaves();
+              showSymbianDialog("Saves Cleared", "Cleared " + n + " saved VFS file(s).", [{ label: "OK", primary: true }]);
+            }
+          }
+        ];
+        if (isTouchDevice) {
+          sItems.splice(1, 0, {
+            label: "Virtual Keypad",
+            submenu: function () {
+              return {
+                title: "Virtual Keypad",
+                items: [
+                  { label: "Full Keypad", checked: keypadMode === "full", action: function () { keypadMode = "full"; closeAllMenus(); } },
+                  { label: "D-Pad Only", checked: keypadMode === "dpad", action: function () { keypadMode = "dpad"; closeAllMenus(); } },
+                  { label: "Off (Hidden)", checked: keypadMode === "hidden", action: function () { keypadMode = "hidden"; closeAllMenus(); } }
+                ]
+              };
+            }
+          });
+        }
+        return { title: "Settings", items: sItems };
+      }
+    });
 
     items.push({
-      label: "About MREmu",
+      label: "About",
       action: function () { closeAllMenus(); showAboutDialog(); }
     });
 
     return { title: "Options", items: items };
-  }
-
-  function buildRunnerRootMenu() {
-    var items = [
-      {
-        label: "Resume App",
-        action: function () { closeAllMenus(); }
-      },
-      {
-        label: "Keypad & Controls",
-        submenu: function () {
-          return {
-            title: "Keypad & Controls",
-            items: [
-              {
-                label: "Full Keypad + D-Pad",
-                checked: keypadMode === "full",
-                action: function () { keypadMode = "full"; applyKeypadVisibility(); closeAllMenus(); }
-              },
-              {
-                label: "D-Pad Only",
-                checked: keypadMode === "dpad",
-                action: function () { keypadMode = "dpad"; applyKeypadVisibility(); closeAllMenus(); }
-              },
-              {
-                label: "Hide Keypad",
-                checked: keypadMode === "hidden",
-                action: function () { keypadMode = "hidden"; applyKeypadVisibility(); closeAllMenus(); }
-              },
-              {
-                label: "Send SoftLeft (LSK)",
-                action: function () { closeAllMenus(); pulseKey(MRE_CONST.VM_KEY_LEFT_SOFTKEY); }
-              },
-              {
-                label: "Send SoftRight (RSK)",
-                action: function () { closeAllMenus(); pulseKey(MRE_CONST.VM_KEY_RIGHT_SOFTKEY); }
-              },
-              {
-                label: "Send Back",
-                action: function () { closeAllMenus(); pulseKey(MRE_CONST.VM_KEY_BACK); }
-              }
-            ]
-          };
-        }
-      },
-      {
-        label: "Speed / FPS",
-        submenu: function () {
-          var curFps = runtime.targetFps || 0;
-          var curMode = fpsMode.value || "force";
-          return {
-            title: "Speed / FPS",
-            items: [
-              { label: "Auto (Native)", checked: curFps === 0, action: function () { setFpsPreset(0); closeAllMenus(); } },
-              { label: "15 FPS", checked: curFps === 15, action: function () { setFpsPreset(15); closeAllMenus(); } },
-              { label: "20 FPS", checked: curFps === 20, action: function () { setFpsPreset(20); closeAllMenus(); } },
-              { label: "30 FPS", checked: curFps === 30, action: function () { setFpsPreset(30); closeAllMenus(); } },
-              { label: "60 FPS", checked: curFps === 60, action: function () { setFpsPreset(60); closeAllMenus(); } },
-              {
-                label: "Timer Mode",
-                submenu: function () {
-                  return {
-                    title: "Timer Mode",
-                    items: [
-                      {
-                        label: "Force Timer",
-                        checked: curMode === "force",
-                        action: function () { fpsMode.value = "force"; applyUiFps(); closeAllMenus(); }
-                      },
-                      {
-                        label: "Cap Only",
-                        checked: curMode === "cap",
-                        action: function () { fpsMode.value = "cap"; applyUiFps(); closeAllMenus(); }
-                      }
-                    ]
-                  };
-                }
-              }
-            ]
-          };
-        }
-      },
-      {
-        label: "Tools",
-        submenu: function () {
-          return {
-            title: "Tools",
-            items: [
-              {
-                label: "Take Screenshot",
-                action: function () { closeAllMenus(); takeScreenshot(); }
-              },
-              {
-                label: "Load Unifont (.bin)",
-                action: function () { closeAllMenus(); fontInput.click(); }
-              },
-              {
-                label: "Scan Keys",
-                action: function () {
-                  closeAllMenus();
-                  if (runtime.scanKeyHandlerConstants) runtime.scanKeyHandlerConstants();
-                }
-              },
-              {
-                label: "CPU Dump",
-                action: function () {
-                  closeAllMenus();
-                  if (runtime.cpu && runtime.cpu.dumpState) runtime.cpu.dumpState("MANUAL DUMP");
-                }
-              }
-            ]
-          };
-        }
-      },
-      buildSettingsSubmenuItem(),
-      {
-        label: "Close App",
-        action: function () {
-          closeAllMenus();
-          resetRuntime();
-          showSymbianApps();
-        }
-      }
-    ];
-    return { title: "App Options", items: items };
-  }
-
-  function buildSettingsSubmenuItem() {
-    return {
-      label: "Settings",
-      submenu: function () {
-        return {
-          title: "Settings",
-          items: [
-            {
-              label: "Load Unifont (.bin)",
-              action: function () { closeAllMenus(); fontInput.click(); }
-            },
-            {
-              label: "Virtual Keypad",
-              submenu: function () {
-                return {
-                  title: "Virtual Keypad",
-                  items: [
-                    { label: "Full Keypad", checked: keypadMode === "full", action: function () { keypadMode = "full"; applyKeypadVisibility(); closeAllMenus(); } },
-                    { label: "D-Pad Only", checked: keypadMode === "dpad", action: function () { keypadMode = "dpad"; applyKeypadVisibility(); closeAllMenus(); } },
-                    { label: "Hidden", checked: keypadMode === "hidden", action: function () { keypadMode = "hidden"; applyKeypadVisibility(); closeAllMenus(); } }
-                  ]
-                };
-              }
-            },
-            {
-              label: "Clear App Saves",
-              action: function () {
-                closeAllMenus();
-                var n = clearAppSaves();
-                showSymbianDialog("Saves Cleared", "Cleared " + n + " saved VFS file(s).", [{ label: "OK", primary: true }]);
-              }
-            }
-          ]
-        };
-      }
-    };
   }
 
   function setFpsPreset(fps) {
@@ -863,11 +774,8 @@
           ev.stopPropagation();
           if (item.disabled) return;
           cur.activeIndex = idx;
-          if (item.submenu) {
-            openMenu(item.submenu());
-          } else if (item.action) {
-            item.action();
-          }
+          if (item.submenu) openMenu(item.submenu());
+          else if (item.action) item.action();
         };
 
         symMenuItemsEl.appendChild(row);
@@ -967,8 +875,8 @@
 
   function showAboutDialog() {
     showSymbianDialog(
-      "MREmu S60",
-      "MREmu ES5 Runtime<br>Installed apps are stored persistently in IndexedDB with original VXP name and icon.",
+      "MREmu",
+      "MREmu ES5 Runtime<br>Installed VXPs are saved in IndexedDB with original name and icon.",
       [{ label: "OK", primary: true }]
     );
   }
@@ -992,8 +900,7 @@
       }
       return;
     }
-    if (currentScreen === "runner") openMenu(buildRunnerRootMenu());
-    else openMenu(buildAppsRootMenu());
+    openMenu(buildAppsRootMenu());
   };
 
   symCskBtn.onclick = function () {
@@ -1002,14 +909,8 @@
       symLskBtn.onclick();
       return;
     }
-    if (currentScreen === "runner") {
-      // Cycle keypad mode quickly
-      keypadMode = (keypadMode === "full") ? "dpad" : (keypadMode === "dpad" ? "hidden" : "full");
-      applyKeypadVisibility();
-    } else {
-      if (installedApps.length > 0) openInstalledApp(installedApps[selectedIndex]);
-      else vxpInput.click();
-    }
+    if (installedApps.length > 0) openInstalledApp(installedApps[selectedIndex]);
+    else vxpInput.click();
   };
 
   symRskBtn.onclick = function () {
@@ -1021,16 +922,11 @@
       popMenu();
       return;
     }
-    if (currentScreen === "runner") {
-      resetRuntime();
-      showSymbianApps();
+    if (!isTouchDevice && !isKaiOS) {
+      symbianActive = false;
+      syncCanvasLocation();
     } else {
-      if (!isIOS && !isKaiOS) {
-        symbianActive = false;
-        syncCanvasLocation();
-      } else {
-        showAboutDialog();
-      }
+      showAboutDialog();
     }
   };
 
@@ -1053,13 +949,6 @@
     "7": MRE_CONST.VM_KEY_NUM7, "8": MRE_CONST.VM_KEY_NUM8, "9": MRE_CONST.VM_KEY_NUM9,
     "*": MRE_CONST.VM_KEY_STAR, "0": MRE_CONST.VM_KEY_NUM0, "#": MRE_CONST.VM_KEY_POUND
   };
-
-  function pulseKey(code) {
-    runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_DOWN, code);
-    setTimeout(function () {
-      runtime.pushKeyEvent(MRE_CONST.VM_KEY_EVENT_UP, code);
-    }, 65);
-  }
 
   var hwBtns = document.querySelectorAll("#symVpad [data-key]");
   for (var hi = 0; hi < hwBtns.length; hi++) {
