@@ -328,12 +328,12 @@ body.symbian-mode .symbian-shell {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 7px 10px;
 }
 
 .sym-title-text {
   flex: 1;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: #f3f7fb;
   white-space: nowrap;
@@ -370,7 +370,6 @@ body.symbian-mode .symbian-shell {
   display: flex;
 }
 
-/* Installed Apps List & Grid */
 .sym-apps-view,
 .sym-files-view {
   overflow-y: auto;
@@ -388,8 +387,8 @@ body.symbian-mode .symbian-shell {
 .sym-app-list.grid-mode {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 4px;
+  gap: 6px;
+  padding: 2px;
 }
 
 .sym-app-item,
@@ -397,12 +396,18 @@ body.symbian-mode .symbian-shell {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   border-radius: 6px;
   border: 1px solid rgba(72, 102, 134, 0.25);
   background: rgba(24, 35, 49, 0.72);
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.sym-app-item:hover,
+.sym-file-item:hover {
+  border-color: #6ab4ff;
+  background: rgba(34, 54, 78, 0.85);
 }
 
 .sym-app-item.selected,
@@ -415,13 +420,13 @@ body.symbian-mode .symbian-shell {
 .sym-app-list.grid-mode .sym-app-item {
   flex-direction: column;
   text-align: center;
-  padding: 10px 6px;
-  gap: 6px;
+  padding: 8px 4px;
+  gap: 5px;
 }
 
 .sym-app-icon {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
   border-radius: 8px;
   background: #0d141d;
   border: 1px solid rgba(150, 190, 230, 0.35);
@@ -430,20 +435,20 @@ body.symbian-mode .symbian-shell {
 }
 
 .sym-app-list.grid-mode .sym-app-icon {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
 }
 
 .sym-file-badge {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 6px;
   background: #172536;
   border: 1px solid #3c5d82;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   color: #8cc9ff;
   flex-shrink: 0;
@@ -461,7 +466,7 @@ body.symbian-mode .symbian-shell {
 }
 
 .sym-app-name {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: #f4f8fc;
   white-space: nowrap;
@@ -470,8 +475,8 @@ body.symbian-mode .symbian-shell {
 }
 
 .sym-app-list.grid-mode .sym-app-name {
-  font-size: 12px;
-  max-width: 96px;
+  font-size: 11px;
+  max-width: 84px;
 }
 
 .sym-app-sub {
@@ -494,29 +499,33 @@ body.symbian-mode .symbian-shell {
 }
 
 .sym-app-chevron {
-  font-size: 14px;
+  font-size: 13px;
   color: #7ea7cf;
 }
 
-/* Drive Tabs in Symbian File Manager */
+/* Drive Tabs */
 .sym-drive-tabs {
   display: flex;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 5px;
+  margin-bottom: 7px;
   flex-shrink: 0;
 }
 
 .sym-drive-tab {
   flex: 1;
-  padding: 7px 6px;
+  padding: 6px 4px;
   border-radius: 5px;
   border: 1px solid #354c66;
   background: #15202d;
   color: #adc4dc;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.sym-drive-tab:hover {
+  border-color: #6ab4ff;
 }
 
 .sym-drive-tab.active {
@@ -533,7 +542,7 @@ body.symbian-mode .symbian-shell {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 24px 18px;
+  padding: 18px 14px;
 }
 
 .sym-empty-state.visible {
@@ -541,9 +550,9 @@ body.symbian-mode .symbian-shell {
 }
 
 .sym-empty-icon {
-  width: 56px;
-  height: 56px;
-  border-radius: 14px;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
   background: linear-gradient(180deg, #2b4c73 0%, #172b42 100%);
   border: 1px solid #4d80b8;
   display: flex;
@@ -551,22 +560,22 @@ body.symbian-mode .symbian-shell {
   justify-content: center;
   font-weight: 800;
   color: #9ed0ff;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .sym-empty-title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: #eef5fc;
-  margin-bottom: 6px;
+  margin-bottom: 5px;
 }
 
 .sym-empty-desc {
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 11px;
+  line-height: 1.4;
   color: #96adc4;
-  max-width: 260px;
-  margin-bottom: 16px;
+  max-width: 240px;
+  margin-bottom: 12px;
 }
 
 .sym-primary-btn {
@@ -574,14 +583,14 @@ body.symbian-mode .symbian-shell {
   color: #fff;
   border: 1px solid #67aff8;
   border-radius: 6px;
-  padding: 10px 20px;
-  font-size: 14px;
+  padding: 9px 18px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
 }
 
-/* Running Emulator View: NO header, NO footer! */
+/* Running Emulator View */
 body.symbian-mode.app-running .symbian-shell {
   max-width: 100%;
   background: #000;
@@ -762,7 +771,7 @@ body.kaios-mode .sym-keypad-toggle {
   z-index: 20;
   align-items: flex-end;
   justify-content: flex-start;
-  padding: 6px;
+  padding: 5px;
 }
 
 .sym-menu-backdrop.open {
@@ -770,9 +779,9 @@ body.kaios-mode .sym-keypad-toggle {
 }
 
 .sym-menu-panel {
-  width: 78%;
+  width: 82%;
   max-width: 280px;
-  max-height: 78%;
+  max-height: 82%;
   display: flex;
   flex-direction: column;
   background: linear-gradient(180deg, #1d2938 0%, #111924 100%);
@@ -784,8 +793,8 @@ body.kaios-mode .sym-keypad-toggle {
 
 .sym-menu-header {
   background: linear-gradient(180deg, #293e57 0%, #1b2a3c 100%);
-  padding: 7px 10px;
-  font-size: 12px;
+  padding: 6px 10px;
+  font-size: 11px;
   font-weight: 700;
   color: #a8d4ff;
   border-bottom: 1px solid #395575;
@@ -801,9 +810,9 @@ body.kaios-mode .sym-keypad-toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px;
+  padding: 8px 9px;
   border-radius: 5px;
-  font-size: 14px;
+  font-size: 13px;
   color: #edf4fb;
   cursor: pointer;
   touch-action: manipulation;
@@ -811,6 +820,10 @@ body.kaios-mode .sym-keypad-toggle {
 
 .sym-menu-item + .sym-menu-item {
   border-top: 1px solid rgba(75, 102, 134, 0.22);
+}
+
+.sym-menu-item:hover {
+  background: rgba(46, 118, 194, 0.45);
 }
 
 .sym-menu-item.active,
@@ -822,6 +835,25 @@ body.kaios-mode .sym-keypad-toggle {
 .sym-menu-item.disabled {
   opacity: 0.42;
   pointer-events: none;
+}
+
+.sym-menu-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sym-menu-num {
+  display: inline-block;
+  min-width: 14px;
+  font-size: 11px;
+  color: #7eb6ec;
+  font-weight: 700;
+}
+
+.sym-menu-item.active .sym-menu-num {
+  color: #ffffff;
 }
 
 .sym-menu-badge {
@@ -839,7 +871,7 @@ body.kaios-mode .sym-keypad-toggle {
   z-index: 30;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: 12px;
 }
 
 .sym-dialog-backdrop.open {
@@ -858,17 +890,17 @@ body.kaios-mode .sym-keypad-toggle {
 
 .sym-dialog-title {
   background: linear-gradient(180deg, #2a4059 0%, #1c2c3e 100%);
-  padding: 9px 12px;
-  font-size: 14px;
+  padding: 8px 12px;
+  font-size: 13px;
   font-weight: 700;
   color: #fff;
   border-bottom: 1px solid #3c597a;
 }
 
 .sym-dialog-body {
-  padding: 12px;
-  font-size: 13px;
-  line-height: 1.5;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.45;
   color: #dce7f3;
 }
 
@@ -880,8 +912,8 @@ body.kaios-mode .sym-keypad-toggle {
 }
 
 .sym-dialog-icon {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   background: #0d141d;
   border: 1px solid rgba(150, 190, 230, 0.35);
@@ -892,12 +924,12 @@ body.kaios-mode .sym-keypad-toggle {
 .sym-dialog-body input[type="text"] {
   width: 100%;
   margin-top: 8px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   background: #0c1219;
   color: #fff;
   border: 1px solid #4c729c;
   border-radius: 5px;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .sym-dialog-actions {
@@ -910,7 +942,7 @@ body.kaios-mode .sym-keypad-toggle {
   background: #17222f;
   color: #eef5fc;
   border: none;
-  padding: 10px 8px;
+  padding: 9px 8px;
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -925,6 +957,12 @@ body.kaios-mode .sym-keypad-toggle {
   color: #7cc0ff;
 }
 
+.sym-dialog-actions button.focused,
+.sym-dialog-actions button:hover {
+  background: linear-gradient(180deg, #2e76c2 0%, #184a80 100%);
+  color: #ffffff;
+}
+
 /* Bottom Softkey Bar */
 .sym-softkey-bar {
   display: flex;
@@ -937,7 +975,7 @@ body.kaios-mode .sym-keypad-toggle {
 
 .sym-softkey {
   flex: 1;
-  height: 44px;
+  height: 40px;
   background: transparent;
   border: none;
   color: #eef5fc;
@@ -947,13 +985,14 @@ body.kaios-mode .sym-keypad-toggle {
   touch-action: manipulation;
 }
 
+.sym-softkey:hover,
 .sym-softkey:active {
   background: rgba(65, 138, 214, 0.35);
 }
 
 .sym-lsk {
   text-align: left;
-  padding-left: 14px;
+  padding-left: 12px;
 }
 
 .sym-csk {
@@ -966,10 +1005,20 @@ body.kaios-mode .sym-keypad-toggle {
 
 .sym-rsk {
   text-align: right;
-  padding-right: 14px;
+  padding-right: 12px;
 }
 
-body.kaios-mode .sym-softkey {
+/* Compact 240x320 / 320x240 Feature Phone & Cloud Phone screens */
+body.kaios-mode .sym-softkey,
+body.keypad-device .sym-softkey {
   height: 30px;
   font-size: 12px;
 }
+
+@media (max-height: 360px) {
+  .sym-title-bar { padding: 5px 8px; }
+  .sym-app-item, .sym-file-item { padding: 5px 7px; gap: 8px; }
+  .sym-app-icon { width: 32px; height: 32px; }
+  .sym-menu-item { padding: 6px 8px; font-size: 12px; }
+  .sym-softkey { height: 28px; font-size: 12px; }
+  }
