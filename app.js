@@ -5,7 +5,8 @@
   var isKaiOS = (ua.indexOf("KAIOS") !== -1);
   var isCloudPhone = (ua.indexOf("CLOUDPHONE") !== -1) ||
     (ua.indexOf("CLOUDMOSA") !== -1) ||
-    (ua.indexOf("PUFFIN") !== -1);
+    (ua.indexOf("PUFFIN") !== -1) ||
+    (!hasTouch && window.screen && window.screen.width <= 480);
   var isIOS = /IPAD|IPHONE|IPOD/.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var isAndroid = (ua.indexOf("ANDROID") !== -1);
@@ -74,6 +75,10 @@
   function handleAppSelfExit() {
     if (!emuRunning || exitHandled) return;
     exitHandled = true;
+    if (isKaiOS || isCloudPhone) {
+      window.location.reload();
+      return;
+    }
     resetRuntime();
     if (symbianActive) {
       showSymbianApps();
@@ -234,8 +239,12 @@
         var now = Date.now();
         if (now - lastGameBackMs < 650) {
           lastGameBackMs = 0;
-          resetRuntime();
-          showSymbianApps();
+          if (isKaiOS || isCloudPhone) {
+            window.location.reload();
+          } else {
+            resetRuntime();
+            showSymbianApps();
+          }
         } else {
           lastGameBackMs = now;
           pulseKey(MRE_CONST.VM_KEY_RIGHT_SOFTKEY);
