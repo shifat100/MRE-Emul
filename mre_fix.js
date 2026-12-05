@@ -331,7 +331,8 @@
     
     this.api.vm_get_battery_level = function () { return 100; };
     this.api.vm_vibrator_once = function () {};
-
+    this.api.vm_vibrator_on = function () {};
+    this.api.vm_vibrator_off = function () {};
     
     this.symNames = [];
     for (var k in this.api) {
