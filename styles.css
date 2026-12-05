@@ -1,0 +1,844 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #141619;
+  color: #e8eaed;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ================= Desktop OS Layout ================= */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  gap: 10px;
+}
+
+.desktop-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: #1f2328;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.desktop-toolbar .title {
+  font-weight: 700;
+  margin-right: auto;
+  color: #79c0ff;
+}
+
+.desktop-toolbar label,
+.desktop-toolbar button {
+  background: #2b3137;
+  color: #f0f6fc;
+  border: 1px solid #444c56;
+  border-radius: 4px;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.desktop-toolbar label:hover,
+.desktop-toolbar button:hover {
+  background: #373e47;
+}
+
+.desktop-toolbar input[type="file"] {
+  display: none;
+}
+
+.fps-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #2b3137;
+  border: 1px solid #444c56;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.fps-box select,
+.fps-box input {
+  background: #161b22;
+  color: #f0f6fc;
+  border: 1px solid #444c56;
+  border-radius: 3px;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+#fpsCustom {
+  display: none;
+  width: 48px;
+}
+
+#fpsReadout {
+  color: #7ee787;
+  font-family: monospace;
+  min-width: 48px;
+  text-align: right;
+}
+
+.workspace {
+  display: flex;
+  flex: 1;
+  gap: 14px;
+  min-height: 0;
+  align-items: flex-start;
+}
+
+.device-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: #1f2328;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  padding: 12px;
+}
+
+canvas#screen {
+  display: block;
+  width: 240px;
+  height: 320px;
+  background: #000;
+  border: 2px solid #444c56;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  touch-action: none;
+}
+
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 72px);
+  gap: 6px;
+}
+
+.pad button {
+  padding: 8px 4px;
+  background: #2b3137;
+  color: #f0f6fc;
+  border: 1px solid #444c56;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.pad button:active {
+  background: #8957e5;
+}
+
+.log-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #0d1117;
+  border: 1px solid #30363d;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.log-header {
+  background: #161b22;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-bottom: 1px solid #30363d;
+  color: #8b949e;
+}
+
+#log {
+  flex: 1;
+  padding: 10px;
+  overflow-y: auto;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  color: #c9d1d9;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ================= Symbian S60 UI (iOS & Mobile & Toggleable) ================= */
+.symbian-shell {
+  display: none;
+}
+
+body.symbian-mode {
+  background: #070b10;
+}
+
+body.symbian-mode .app-shell {
+  display: none;
+}
+
+body.symbian-mode .symbian-shell {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 480px;
+  margin: 0 auto;
+  background: linear-gradient(180deg, #101924 0%, #0a1017 65%, #070b10 100%);
+  border-left: 1px solid #1e2c3d;
+  border-right: 1px solid #1e2c3d;
+  overflow: hidden;
+}
+
+/* Status Pane */
+.sym-status-pane {
+  padding-top: env(safe-area-inset-top, 0px);
+  background: linear-gradient(180deg, #273649 0%, #15202d 60%, #0f1721 100%);
+  border-bottom: 1px solid #32465e;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.sym-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px 2px;
+  font-size: 11px;
+  color: #b8cbe0;
+}
+
+.sym-signal {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.sym-signal span {
+  display: inline-block;
+  width: 3px;
+  background: #5cb3ff;
+  border-radius: 1px;
+}
+
+.sym-signal span:nth-child(1) { height: 4px; }
+.sym-signal span:nth-child(2) { height: 6px; }
+.sym-signal span:nth-child(3) { height: 8px; }
+.sym-signal span:nth-child(4) { height: 11px; }
+
+.sym-net {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  margin-left: 5px;
+  color: #8cc9ff;
+  letter-spacing: 0.3px;
+}
+
+.sym-clock {
+  font-weight: 600;
+  font-size: 12px;
+  color: #eef5fc;
+}
+
+.sym-battery {
+  display: flex;
+  align-items: center;
+}
+
+.sym-bat-body {
+  width: 18px;
+  height: 9px;
+  border: 1px solid #9ab4ce;
+  border-radius: 2px;
+  padding: 1px;
+}
+
+.sym-bat-fill {
+  width: 85%;
+  height: 100%;
+  background: #5ce082;
+  border-radius: 1px;
+}
+
+.sym-bat-tip {
+  width: 2px;
+  height: 5px;
+  background: #9ab4ce;
+  border-radius: 0 1px 1px 0;
+}
+
+.sym-title-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 7px;
+}
+
+.sym-title-badge {
+  background: linear-gradient(180deg, #3c8ce7 0%, #1d5ca8 100%);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid #6db2ff;
+}
+
+.sym-title-text {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f3f7fb;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sym-count-pill {
+  font-size: 11px;
+  color: #9bb8d6;
+  background: #1a2736;
+  border: 1px solid #2c4159;
+  border-radius: 10px;
+  padding: 1px 7px;
+}
+
+/* Main Symbian Content Pane */
+.sym-main-pane {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sym-view {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.sym-view.active {
+  display: flex;
+}
+
+/* Installed Apps List & Grid */
+.sym-apps-view {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px;
+}
+
+.sym-app-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sym-app-list.grid-mode {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 4px;
+}
+
+.sym-app-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(72, 102, 134, 0.25);
+  background: rgba(24, 35, 49, 0.72);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sym-app-item.selected {
+  background: linear-gradient(180deg, #2b6fb8 0%, #17467a 100%);
+  border-color: #6ab4ff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.sym-app-list.grid-mode .sym-app-item {
+  flex-direction: column;
+  text-align: center;
+  padding: 10px 6px;
+  gap: 6px;
+}
+
+.sym-app-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: #0d141d;
+  border: 1px solid rgba(150, 190, 230, 0.35);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.sym-app-list.grid-mode .sym-app-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.sym-app-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.sym-app-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: #f4f8fc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sym-app-list.grid-mode .sym-app-name {
+  font-size: 12px;
+  max-width: 96px;
+}
+
+.sym-app-sub {
+  font-size: 11px;
+  color: #9cb4cc;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sym-app-item.selected .sym-app-sub {
+  color: #d6ebff;
+}
+
+.sym-app-list.grid-mode .sym-app-sub {
+  display: none;
+}
+
+.sym-app-chevron {
+  font-size: 14px;
+  color: #7ea7cf;
+}
+
+.sym-app-list.grid-mode .sym-app-chevron {
+  display: none;
+}
+
+/* Empty State */
+.sym-empty-state {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 18px;
+}
+
+.sym-empty-state.visible {
+  display: flex;
+}
+
+.sym-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #2b4c73 0%, #172b42 100%);
+  border: 1px solid #4d80b8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #9ed0ff;
+  margin-bottom: 12px;
+}
+
+.sym-empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #eef5fc;
+  margin-bottom: 6px;
+}
+
+.sym-empty-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #96adc4;
+  max-width: 280px;
+  margin-bottom: 16px;
+}
+
+.sym-primary-btn {
+  background: linear-gradient(180deg, #327cc9 0%, #1b5290 100%);
+  color: #fff;
+  border: 1px solid #67aff8;
+  border-radius: 6px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* Running Emulator View */
+.sym-runner-view {
+  background: #000;
+  justify-content: space-between;
+}
+
+.sym-canvas-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  padding: 4px;
+}
+
+body.symbian-mode canvas#screen {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 3 / 4;
+  border: 1px solid #263445;
+}
+
+/* iOS / Touch Virtual Symbian Keypad */
+.sym-vpad {
+  background: linear-gradient(180deg, #161f2b 0%, #0e141c 100%);
+  border-top: 1px solid #2c3e52;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sym-vpad.hidden {
+  display: none;
+}
+
+.sym-vpad-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sym-vpad-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 66px;
+}
+
+.sym-hw-btn {
+  height: 34px;
+  background: linear-gradient(180deg, #2b394a 0%, #1a2430 100%);
+  color: #e6eff8;
+  border: 1px solid #41566f;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.sym-hw-btn:active,
+.sym-dpad-btn:active,
+.sym-numpad button:active {
+  background: #2f75bd;
+  border-color: #77bbff;
+}
+
+.sym-dpad {
+  display: grid;
+  grid-template-areas:
+    ". up ."
+    "left ok right"
+    ". down .";
+  grid-template-columns: repeat(3, 44px);
+  grid-template-rows: repeat(3, 30px);
+  gap: 3px;
+}
+
+.sym-dpad-btn {
+  background: linear-gradient(180deg, #2d3c4e 0%, #1b2532 100%);
+  color: #eef5fc;
+  border: 1px solid #465d78;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+
+.sym-dpad-btn.up { grid-area: up; }
+.sym-dpad-btn.left { grid-area: left; }
+.sym-dpad-btn.ok { grid-area: ok; background: linear-gradient(180deg, #2d6fb2 0%, #194778 100%); border-color: #5ea5ec; }
+.sym-dpad-btn.right { grid-area: right; }
+.sym-dpad-btn.down { grid-area: down; }
+
+.sym-numpad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.sym-numpad.collapsed {
+  display: none;
+}
+
+.sym-numpad button {
+  height: 32px;
+  background: linear-gradient(180deg, #24303e 0%, #161e28 100%);
+  color: #f0f6fc;
+  border: 1px solid #394b61;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  touch-action: manipulation;
+}
+
+.sym-numpad button span {
+  font-size: 9px;
+  color: #8aa3bd;
+  font-weight: 500;
+}
+
+/* Cascading Symbian Options Menu */
+.sym-menu-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 8, 14, 0.58);
+  z-index: 20;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 6px;
+}
+
+.sym-menu-backdrop.open {
+  display: flex;
+}
+
+.sym-menu-panel {
+  width: 78%;
+  max-width: 280px;
+  max-height: 78%;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, #1d2938 0%, #111924 100%);
+  border: 1px solid #5179a6;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+}
+
+.sym-menu-header {
+  background: linear-gradient(180deg, #293e57 0%, #1b2a3c 100%);
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #a8d4ff;
+  border-bottom: 1px solid #395575;
+}
+
+.sym-menu-items {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px;
+}
+
+.sym-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px;
+  border-radius: 5px;
+  font-size: 14px;
+  color: #edf4fb;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sym-menu-item + .sym-menu-item {
+  border-top: 1px solid rgba(75, 102, 134, 0.22);
+}
+
+.sym-menu-item.active,
+.sym-menu-item:active {
+  background: linear-gradient(180deg, #2e76c2 0%, #184a80 100%);
+  color: #fff;
+}
+
+.sym-menu-item.disabled {
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.sym-menu-badge {
+  font-size: 12px;
+  color: #8cc9ff;
+  margin-left: 8px;
+}
+
+/* Symbian Modal Dialog */
+.sym-dialog-backdrop {
+  display: none;
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 7, 12, 0.68);
+  z-index: 30;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.sym-dialog-backdrop.open {
+  display: flex;
+}
+
+.sym-dialog {
+  width: 100%;
+  max-width: 300px;
+  background: linear-gradient(180deg, #1d2938 0%, #121a25 100%);
+  border: 1px solid #5581b2;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.78);
+  overflow: hidden;
+}
+
+.sym-dialog-title {
+  background: linear-gradient(180deg, #2a4059 0%, #1c2c3e 100%);
+  padding: 9px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  border-bottom: 1px solid #3c597a;
+}
+
+.sym-dialog-body {
+  padding: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #dce7f3;
+}
+
+.sym-dialog-body input[type="text"] {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: #0c1219;
+  color: #fff;
+  border: 1px solid #4c729c;
+  border-radius: 5px;
+  font-size: 14px;
+}
+
+.sym-dialog-actions {
+  display: flex;
+  border-top: 1px solid #2c4057;
+}
+
+.sym-dialog-actions button {
+  flex: 1;
+  background: #17222f;
+  color: #eef5fc;
+  border: none;
+  padding: 10px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sym-dialog-actions button + button {
+  border-left: 1px solid #2c4057;
+}
+
+.sym-dialog-actions button.primary {
+  color: #7cc0ff;
+}
+
+/* Bottom Softkey Bar */
+.sym-softkey-bar {
+  display: flex;
+  align-items: stretch;
+  background: linear-gradient(180deg, #2a3a4e 0%, #15202c 55%, #0e161f 100%);
+  border-top: 1px solid #435c7a;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  flex-shrink: 0;
+}
+
+.sym-softkey {
+  flex: 1;
+  height: 44px;
+  background: transparent;
+  border: none;
+  color: #eef5fc;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sym-softkey:active {
+  background: rgba(65, 138, 214, 0.35);
+}
+
+.sym-lsk {
+  text-align: left;
+  padding-left: 14px;
+}
+
+.sym-csk {
+  text-align: center;
+  color: #82c4ff;
+  font-weight: 700;
+  border-left: 1px solid rgba(90, 122, 158, 0.25);
+  border-right: 1px solid rgba(90, 122, 158, 0.25);
+}
+
+.sym-rsk {
+  text-align: right;
+  padding-right: 14px;
+}
+
+/* Compact KaiOS optimization */
+body.kaios-mode .sym-vpad {
+  display: none !important;
+}
+
+body.kaios-mode .sym-softkey {
+  height: 30px;
+  font-size: 12px;
+  }
