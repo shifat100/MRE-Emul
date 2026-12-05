@@ -96,7 +96,6 @@
       <span class="title">MREmu ES5</span>
       <label>Load .VXP<input type="file" id="vxpFile" accept=".vxp"></label>
       <label>Unifont (.bin)<input type="file" id="fontFile"></label>
-      <label>SoundFont (.sf2)<input type="file" id="sf2File" accept=".sf2"></label>
       <button id="shotBtn">Screenshot</button>
       <button id="dumpBtn">CPU Dump</button>
       <button id="clearSavesBtn">Clear Saves</button>
@@ -123,10 +122,6 @@
         </select>
         <span id="fpsReadout" style="color:#7ee787;font-family:monospace;min-width:48px;text-align:right;">-- fps</span>
       </span>
-      <label style="display:inline-flex;align-items:center;gap:4px;">
-  <input type="checkbox" id="jitToggle" checked> JIT
-      </label>
-      
     </div>
 
     <div class="workspace">
@@ -193,12 +188,7 @@
         };
         reader.readAsArrayBuffer(file);
       }
-var jitToggle = document.getElementById("jitToggle");
-if (jitToggle) {
-  jitToggle.onchange = function () {
-    runtime.cpu.useJit = jitToggle.checked;
-  };
-}
+
       vxpInput.onchange = function (e) { loadVxpFile(e.target.files[0]); };
 
       document.getElementById("kaiosPrompt").onclick = function () { vxpInput.click(); };
@@ -208,19 +198,7 @@ if (jitToggle) {
         e.preventDefault();
         if (e.dataTransfer && e.dataTransfer.files.length) loadVxpFile(e.dataTransfer.files[0]);
       };
-document.getElementById("sf2File").onchange = function (e) {
-  var file = e.target.files[0];
-  if (!file) return;
-  var reader = new FileReader();
-  reader.onload = function (ev) {
-    try {
-      runtime.loadSoundFont(new Uint8Array(ev.target.result));
-    } catch (err) {
-      appendLog("SF2 ERROR: " + err.message);
-    }
-  };
-  reader.readAsArrayBuffer(file);
-};
+
       document.getElementById("fontFile").onchange = function (e) {
         var file = e.target.files[0];
         if (!file) return;
