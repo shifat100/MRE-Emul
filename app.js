@@ -1,12 +1,13 @@
 (function () {
   "use strict";
 
+
+
   var ua = (navigator.userAgent || "").toUpperCase();
   var isKaiOS = (ua.indexOf("KAIOS") !== -1);
   var isCloudPhone = (ua.indexOf("CLOUDPHONE") !== -1) ||
     (ua.indexOf("CLOUDMOSA") !== -1) ||
-    (ua.indexOf("PUFFIN") !== -1) ||
-    (!hasTouch && window.screen && window.screen.width <= 480);
+    (ua.indexOf("PUFFIN") !== -1);
   var isIOS = /IPAD|IPHONE|IPOD/.test(ua) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   var isAndroid = (ua.indexOf("ANDROID") !== -1);
@@ -15,6 +16,7 @@
   var isCompact = isKaiOS || isCloudPhone || isTouchDevice || (window.innerWidth <= 600);
   var isKeypadPhone = isKaiOS || isCloudPhone || (!isTouchDevice && isCompact);
 
+  
   var symbianActive = isCompact;
 
   var logEl = document.getElementById("log");
