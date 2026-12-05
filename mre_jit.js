@@ -115,10 +115,6 @@
         rs = ((insn >>> 3) & 7) | (h2 << 3); rd = (insn & 7) | (h1 << 3);
         var srcE = (rs === 15) ? String((pc + 4) >>> 0) : ("r[" + rs + "]");
         if (f5Op === 3) {
-lines.push("t=" + srcE + ";");
-if (h1) lines.push("r[14]=" + ((nextPC | 1) >>> 0) + ";");
-lines.push("cpu.writePC(t,true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;");
-          
           if (h1) lines.push("r[14]=" + ((nextPC | 1) >>> 0) + ";");
           lines.push("cpu.writePC(" + srcE + ",true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;");
           count++; fallthroughPC = null; break;
@@ -317,7 +313,6 @@ lines.push("cpu.writePC(t,true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flag
 
       /* BX / BLX Rm */
       if ((op & 0x0FFFFFD0) === 0x012FFF10) {
-        var bxCode = "t=" + bTarget + ";" + (bLink ? ("r[14]=" + nextPC + ";") : "") + "cpu.writePC(t,true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;";
         var bRm = op & 0xF, bLink = (op & 0x20) !== 0;
         var bTarget = (bRm === 15) ? String((pc + 8) >>> 0) : ("r[" + bRm + "]");
         var bxCode = (bLink ? ("r[14]=" + nextPC + ";") : "") + "cpu.writePC(" + bTarget + ",true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flagZ=Z;cpu.flagC=C;cpu.flagV=V;return cycles;";
@@ -587,60 +582,5 @@ lines.push("cpu.writePC(t,true);cycles+=" + (count + 1) + ";cpu.flagN=N;cpu.flag
     }
     if (extra > 0) r[13] = (r[13] + extra * 4) >>> 0;
     return r[0] >>> 0;
-  };
-  /* --- Active Lifecycle Fix (VM_MSG_ACTIVE) + JIT Toggle --- */
-  ArmCpu.prototype.useJit = true;
-
-  var origRunCpuJit = ArmCpu.prototype.runCpu;
-  var prevRunCpuNonJit = ArmCpu.prototype.runCpu;
-  /* Save non-JIT fallback from mre_perf if available, else interpreter */
-  ArmCpu.prototype.runCpu = function (entry, args, maxCycles) {
-    if (this.useJit) {
-      return origRunCpuJit.call(this, entry, args, maxCycles);
-    }
-    args = args || [];
-    maxCycles = maxCycles || 50000000;
-    var r = this.r, mem = this.mem, u16 = mem.u16, u32 = mem.u32, i;
-    for (i = 0; i < args.length && i < 4; i++) r[i] = args[i] >>> 0;
-    var extra = args.length > 4 ? (args.length - 4) : 0;
-    for (i = args.length - 1; i >= 4; i--) { r[13] = (r[13] - 4) >>> 0; mem.w32(r[13], args[i] >>> 0); }
-    r[14] = this.idleAddr >>> 0;
-    this.writePC(entry >>> 0, true);
-    this.runDepth = (this.runDepth || 0) + 1;
-    var myDepth = this.runDepth, startCycles = this.cycles;
-    var stubStart = this.stubStart, stubEnd = this.stubEnd, idlePC = this.idleAddr & ~1, stubHandler = this.stubHandler;
-    while (this.runDepth >= myDepth && (this.cycles - startCycles) < maxCycles) {
-      var pc = r[15] >>> 0;
-      if (pc < 0x1000) { this.dumpState("CPU ERROR: Jump to low/NULL address"); this.runDepth = myDepth - 1; break; }
-      if (pc >= stubStart && pc < stubEnd) {
-        if (pc === idlePC) { this.runDepth = myDepth - 1; break; }
-        if (stubHandler) stubHandler(pc);
-        this.writePC(r[14], true);
-        continue;
-      }
-      if (this.flagT) {
-        var insn = (u16 && (pc & 1) === 0) ? u16[pc >>> 1] : mem.r16(pc);
-        if (insn === 0xE7FE) { this.runDepth = myDepth - 1; break; }
-        this.cycles++;
-        this.stepThumb(pc, insn);
-      } else {
-        var op = (u32 && (pc & 3) === 0) ? u32[pc >>> 2] : mem.r32(pc);
-        if (op === 0xEAFFFFFE) { this.runDepth = myDepth - 1; break; }
-        this.cycles++;
-        this.stepArm(pc, op);
-      }
-    }
-    if (this.runDepth >= myDepth) { this.runDepth = myDepth - 1; this.dumpState("WARN: Cycle limit hit"); }
-    if (extra > 0) r[13] = (r[13] + extra * 4) >>> 0;
-    return r[0] >>> 0;
-  };
-
-  var prevLaunchActive = MreRuntime.prototype.launch;
-  MreRuntime.prototype.launch = function (fileBytes, filename) {
-    prevLaunchActive.call(this, fileBytes, filename);
-    if (this.app) {
-      this.runSysEvent(MRE_CONST.VM_MSG_ACTIVE, 0);
-      this.runSysEvent(MRE_CONST.VM_MSG_PAINT, 0);
-    }
   };
 })(window);
