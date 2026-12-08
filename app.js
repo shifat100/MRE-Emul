@@ -49,6 +49,37 @@
     logEl.scrollTop = logEl.scrollHeight;
   }
 
+  /* ================= URL Query Parameter Helper (ES5) ================= */
+  function getQueryParam(name) {
+    var search = window.location.search || "";
+    if (!search || search.length < 2) return null;
+    var qs = search.charAt(0) === "?" ? search.substring(1) : search;
+    var parts = qs.split("&");
+    for (var i = 0; i < parts.length; i++) {
+      if (!parts[i]) continue;
+      var eq = parts[i].indexOf("=");
+      var rawKey = eq === -1 ? parts[i] : parts[i].substring(0, eq);
+      var rawVal = eq === -1 ? "" : parts[i].substring(eq + 1);
+      var k = rawKey;
+      var v = rawVal;
+      try { k = decodeURIComponent(rawKey.replace(/\+/g, " ")); } catch (e1) {}
+      if (k === name) {
+        try { v = decodeURIComponent(rawVal.replace(/\+/g, " ")); } catch (e2) {}
+        return v;
+      }
+    }
+    return null;
+  }
+
+  function extractFileNameFromUrl(urlStr) {
+    var clean = String(urlStr || "").split("#")[0].split("?")[0];
+    var slash = clean.lastIndexOf("/");
+    var bslash = clean.lastIndexOf("\\");
+    var cut = Math.max(slash, bslash);
+    var name = cut !== -1 ? clean.substring(cut + 1) : clean;
+    return name || "app.vxp";
+  }
+
   /* ================= History Back Guard (Cloud Phone RSK + Android/iOS Back) ================= */
   var historyGuardActive = false;
   var lastGameBackMs = 0;
@@ -181,7 +212,19 @@
       resetRuntime();
       exitHandled = false;
       removeBodyClass("no-app");
-      runtime.launch(uint8Bytes, fileName);
+      try {
+        runtime.launch(uint8Bytes, fileName);
+      } catch (err) {
+        var msg = "Failed to launch " + fileName + ": " + (err && err.message ? err.message : err);
+        appendLog(msg);
+        if (symbianActive) {
+          showSymbianApps();
+          showSymbianDialog("Launch Error", escapeHtml(msg), [{ label: "OK", primary: true }]);
+        } else {
+          addBodyClass("no-app");
+        }
+        return;
+      }
       emuRunning = true;
       seenAppTruthy = !!runtime.app;
       seenRunningTruthy = (runtime.running === true);
@@ -190,6 +233,59 @@
         ensureHistoryGuard();
       }
     });
+  }
+
+  function loadVxpFromUrl(vxpUrl) {
+    vxpUrl = String(vxpUrl || "").replace(/^\s+|\s+$/g, "");
+    if (!vxpUrl) return;
+    var fileName = extractFileNameFromUrl(vxpUrl);
+    appendLog("Loading .vxp from URL: " + vxpUrl);
+
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", vxpUrl, true);
+      xhr.responseType = "arraybuffer";
+
+      xhr.onload = function () {
+        var okStatus = (xhr.status >= 200 && xhr.status < 300) || (xhr.status === 0 && xhr.response);
+        if (!okStatus || !xhr.response || xhr.response.byteLength < 10) {
+          var errMsg = "Failed to load VXP (" + vxpUrl + "), status=" + xhr.status;
+          appendLog(errMsg);
+          if (symbianActive) {
+            showSymbianDialog("URL Load Error", escapeHtml(errMsg), [{ label: "OK", primary: true }]);
+          }
+          return;
+        }
+        var bytes = new Uint8Array(xhr.response);
+        VxpStore.installFile(bytes, fileName, function (err, record) {
+          if (err) {
+            appendLog("IndexedDB save warning: " + err.message);
+            launchBytes(bytes, fileName);
+            return;
+          }
+          appendLog("Installed from URL to IndexedDB: " + record.name + " (" + record.fileName + ")");
+          refreshInstalledApps(record.id, function () {
+            launchBytes(bytes, record.fileName);
+          });
+        });
+      };
+
+      xhr.onerror = function () {
+        var errMsg = "Network/CORS error while loading: " + vxpUrl;
+        appendLog(errMsg);
+        if (symbianActive) {
+          showSymbianDialog("URL Load Error", escapeHtml(errMsg), [{ label: "OK", primary: true }]);
+        }
+      };
+
+      xhr.send(null);
+    } catch (ex) {
+      var msg = "Error requesting VXP URL (" + vxpUrl + "): " + (ex && ex.message ? ex.message : ex);
+      appendLog(msg);
+      if (symbianActive) {
+        showSymbianDialog("URL Load Error", escapeHtml(msg), [{ label: "OK", primary: true }]);
+      }
+    }
   }
 
   function checkRuntimeExited() {
@@ -1975,4 +2071,9 @@
     appendLog("Ready. Apps and D:/E:/C: VFS files are stored in IndexedDB.");
   });
   emuLoop();
+
+  var urlVxp = getQueryParam("vxp");
+  if (urlVxp) {
+    loadVxpFromUrl(urlVxp);
+  }
 })();
