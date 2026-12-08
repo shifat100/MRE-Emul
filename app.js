@@ -143,7 +143,21 @@
     return rt;
   }
 
+  function flushOpenRuntimeFiles() {
+    try {
+      if (runtime && runtime.app && runtime.app.files && typeof runtime._persistFile === "function") {
+        for (var fd in runtime.app.files) {
+          if (Object.prototype.hasOwnProperty.call(runtime.app.files, fd)) {
+            var f = runtime.app.files[fd];
+            if (f && f.key) runtime._persistFile(f.key);
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
   function resetRuntime() {
+    flushOpenRuntimeFiles();
     emuRunning = false;
     seenAppTruthy = false;
     seenRunningTruthy = false;
@@ -157,20 +171,25 @@
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     runtime = createRuntime();
+    if (window.VfsDrive && typeof VfsDrive.syncToRuntime === "function") {
+      VfsDrive.syncToRuntime(runtime);
+    }
   }
 
   function launchBytes(uint8Bytes, fileName) {
-    resetRuntime();
-    exitHandled = false;
-    removeBodyClass("no-app");
-    runtime.launch(uint8Bytes, fileName);
-    emuRunning = true;
-    seenAppTruthy = !!runtime.app;
-    seenRunningTruthy = (runtime.running === true);
-    if (symbianActive) {
-      showSymbianRunner();
-      ensureHistoryGuard();
-    }
+    VfsDrive.ensureReady(runtime, function () {
+      resetRuntime();
+      exitHandled = false;
+      removeBodyClass("no-app");
+      runtime.launch(uint8Bytes, fileName);
+      emuRunning = true;
+      seenAppTruthy = !!runtime.app;
+      seenRunningTruthy = (runtime.running === true);
+      if (symbianActive) {
+        showSymbianRunner();
+        ensureHistoryGuard();
+      }
+    });
   }
 
   function checkRuntimeExited() {
@@ -229,8 +248,6 @@
 
     if (emuRunning && currentScreen === "runner") {
       if (isKeypadPhone) {
-        // Cloud Phone Right Softkey = Window History Back!
-        // Single press sends RSK to game; rapid double press exits back to App List.
         var now = Date.now();
         if (now - lastGameBackMs < 650) {
           lastGameBackMs = 0;
@@ -366,7 +383,7 @@
     reader.readAsArrayBuffer(file);
   };
 
-  /* ================= Virtual Drive Upload (D: / E:) ================= */
+  /* ================= Virtual Drive Upload (D: / E: in IndexedDB) ================= */
   var vfsDrive = "E";
   var vfsFolderParts = [];
   var vfsEntries = [];
@@ -383,29 +400,39 @@
     var errors = [];
     var savedCount = 0;
 
-    function nextFile() {
-      if (idx >= files.length) {
-        vfsUploadInput.value = "";
-        refreshVfsViews();
-        if (errors.length && symbianActive) {
-          showSymbianDialog("Upload Warning", escapeHtml(errors.join("\n")), [{ label: "OK", primary: true }]);
-        } else if (savedCount > 0) {
-          appendLog("Uploaded " + savedCount + " file(s) to " + vfsDrive + ":\\" + vfsFolderParts.join("\\"));
+    VfsDrive.ensureReady(runtime, function () {
+      function nextFile() {
+        if (idx >= files.length) {
+          vfsUploadInput.value = "";
+          refreshVfsViews();
+          if (errors.length && symbianActive) {
+            showSymbianDialog("Upload Warning", escapeHtml(errors.join("\n")), [{ label: "OK", primary: true }]);
+          } else {
+            if (errors.length) appendLog("Upload warning: " + errors.join(" | "));
+            if (savedCount > 0) {
+              appendLog("Uploaded " + savedCount + " file(s) to IndexedDB (" + vfsDrive + ":\\" + vfsFolderParts.join("\\") + ")");
+            }
+          }
+          return;
         }
-        return;
+        var f = files[idx++];
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          var bytes = new Uint8Array(ev.target.result);
+          VfsDrive.saveFile(vfsDrive, vfsFolderParts, f.name, bytes, runtime, function (res) {
+            if (res && res.ok) savedCount++;
+            else errors.push(res ? res.error : ("Failed to save " + f.name));
+            nextFile();
+          });
+        };
+        reader.onerror = function () {
+          errors.push("Failed to read " + f.name);
+          nextFile();
+        };
+        reader.readAsArrayBuffer(f);
       }
-      var f = files[idx++];
-      var reader = new FileReader();
-      reader.onload = function (ev) {
-        var bytes = new Uint8Array(ev.target.result);
-        var res = VfsDrive.saveFile(vfsDrive, vfsFolderParts, f.name, bytes, runtime);
-        if (res.ok) savedCount++;
-        else errors.push(res.error);
-        nextFile();
-      };
-      reader.readAsArrayBuffer(f);
-    }
-    nextFile();
+      nextFile();
+    });
   };
 
   function downloadVfsFile(entry) {
@@ -428,15 +455,11 @@
   }
 
   function clearAppSaves() {
-    var keys = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (k && k.indexOf("mremu_es5_vfs_") === 0) keys.push(k);
-    }
-    for (var j = 0; j < keys.length; j++) localStorage.removeItem(keys[j]);
-    runtime.vfs = {};
-    appendLog("Cleared " + keys.length + " saved file(s).");
-    return keys.length;
+    var count = VfsDrive.clearAll(runtime, function () {
+      refreshVfsViews();
+    });
+    appendLog("Cleared " + count + " saved VFS file(s) from IndexedDB.");
+    return count;
   }
 
   document.getElementById("shotBtn").onclick = takeScreenshot;
@@ -470,13 +493,13 @@
   var deskVfsList = document.getElementById("deskVfsList");
 
   function renderDesktopVfs() {
-    deskVfsTitle.textContent = "Virtual Drive - " + vfsDrive + ":\\" + vfsFolderParts.join("\\");
+    deskVfsTitle.textContent = "Virtual Drive (IndexedDB) - " + vfsDrive + ":\\" + vfsFolderParts.join("\\");
     deskDriveSelect.value = vfsDrive;
     vfsEntries = VfsDrive.listDirectory(vfsDrive, vfsFolderParts, runtime);
     deskVfsList.innerHTML = "";
 
     if (vfsEntries.length === 0) {
-      deskVfsList.innerHTML = '<div style="padding:20px;text-align:center;color:#8b949e;font-size:13px;">Empty folder. Upload files to use them inside MRE apps on ' + vfsDrive + ':\\</div>';
+      deskVfsList.innerHTML = '<div style="padding:20px;text-align:center;color:#8b949e;font-size:13px;">Empty folder. Upload files to store them in IndexedDB for MRE apps on ' + vfsDrive + ':\\</div>';
       return;
     }
 
@@ -514,8 +537,9 @@
           renBtn.onclick = function () {
             var nn = window.prompt("Rename file:", entry.name);
             if (nn && nn !== entry.name) {
-              VfsDrive.renameFile(entry.key, nn, runtime);
-              renderDesktopVfs();
+              VfsDrive.renameFile(entry.key, nn, runtime, function () {
+                renderDesktopVfs();
+              });
             }
           };
           row.appendChild(renBtn);
@@ -526,9 +550,15 @@
         delBtn.textContent = "Delete";
         delBtn.onclick = function () {
           if (window.confirm("Delete '" + entry.name + "'?")) {
-            if (entry.type === "folder") VfsDrive.deleteFolder(vfsDrive, vfsFolderParts, entry.name, runtime);
-            else VfsDrive.deleteFile(entry.key, runtime);
-            renderDesktopVfs();
+            if (entry.type === "folder") {
+              VfsDrive.deleteFolder(vfsDrive, vfsFolderParts, entry.name, runtime, function () {
+                renderDesktopVfs();
+              });
+            } else {
+              VfsDrive.deleteFile(entry.key, runtime, function () {
+                renderDesktopVfs();
+              });
+            }
           }
         };
         row.appendChild(delBtn);
@@ -540,7 +570,9 @@
 
   document.getElementById("desktopVfsBtn").onclick = function () {
     deskVfsBackdrop.className = "desk-vfs-backdrop open";
-    renderDesktopVfs();
+    VfsDrive.ensureReady(runtime, function () {
+      renderDesktopVfs();
+    });
   };
   document.getElementById("deskVfsCloseBtn").onclick = function () {
     deskVfsBackdrop.className = "desk-vfs-backdrop";
@@ -559,8 +591,10 @@
   document.getElementById("deskVfsUploadBtn").onclick = triggerVfsUpload;
   document.getElementById("deskVfsFolderBtn").onclick = function () {
     var fn = window.prompt("New folder name:");
-    if (fn && VfsDrive.addFolder(vfsDrive, vfsFolderParts, fn)) {
-      renderDesktopVfs();
+    if (fn) {
+      VfsDrive.addFolder(vfsDrive, vfsFolderParts, fn, function (ok) {
+        if (ok) renderDesktopVfs();
+      });
     }
   };
 
@@ -966,8 +1000,10 @@
     symAppsView.className = "sym-view sym-apps-view";
     symFilesView.className = "sym-view sym-files-view active";
     symRunnerView.className = "sym-view sym-runner-view";
-    renderSymFiles();
-    updateSoftkeys();
+    VfsDrive.ensureReady(runtime, function () {
+      renderSymFiles();
+      updateSoftkeys();
+    });
   }
 
   function showSymbianRunner() {
@@ -1108,7 +1144,7 @@
             action: function () {
               closeAllMenus();
               var n = clearAppSaves();
-              showSymbianDialog("Saves Cleared", "Cleared " + n + " saved VFS file(s).", [{ label: "OK", primary: true }]);
+              showSymbianDialog("Saves Cleared", "Cleared " + n + " saved VFS file(s) from IndexedDB.", [{ label: "OK", primary: true }]);
             }
           }
         ];
@@ -1151,9 +1187,10 @@
           action: function () {
             var inp = document.getElementById("symVfsRenameInp");
             var nn = inp ? inp.value : "";
-            var res = VfsDrive.renameFile(entry.key, nn, runtime);
-            if (!res.ok) showSymbianDialog("Error", escapeHtml(res.error), [{ label: "OK", primary: true }]);
-            renderSymFiles();
+            VfsDrive.renameFile(entry.key, nn, runtime, function (res) {
+              if (res && !res.ok) showSymbianDialog("Error", escapeHtml(res.error), [{ label: "OK", primary: true }]);
+              renderSymFiles();
+            });
           }
         },
         { label: "Cancel" }
@@ -1169,8 +1206,9 @@
           label: "Delete",
           primary: true,
           action: function () {
-            VfsDrive.deleteFolder(vfsDrive, vfsFolderParts, entry.name, runtime);
-            renderSymFiles();
+            VfsDrive.deleteFolder(vfsDrive, vfsFolderParts, entry.name, runtime, function () {
+              renderSymFiles();
+            });
           }
         },
         { label: "Cancel" }
@@ -1181,8 +1219,9 @@
           label: "Delete",
           primary: true,
           action: function () {
-            VfsDrive.deleteFile(entry.key, runtime);
-            renderSymFiles();
+            VfsDrive.deleteFile(entry.key, runtime, function () {
+              renderSymFiles();
+            });
           }
         },
         { label: "Cancel" }
@@ -1268,8 +1307,10 @@
                 primary: true,
                 action: function () {
                   var inp = document.getElementById("symVfsFolderInp");
-                  if (inp && VfsDrive.addFolder(vfsDrive, vfsFolderParts, inp.value)) {
-                    renderSymFiles();
+                  if (inp) {
+                    VfsDrive.addFolder(vfsDrive, vfsFolderParts, inp.value, function (ok) {
+                      if (ok) renderSymFiles();
+                    });
                   }
                 }
               },
@@ -1511,7 +1552,7 @@
   function showAboutDialog() {
     showSymbianDialog(
       "MREmu",
-      "MREmu ES5 Runtime<br>Apps are stored in IndexedDB. Virtual D:/E: drive files work inside MRE apps.<br><small style='color:#9cb4cc'>Tip: Press 1-9 in Options menus, Double-Back / EndCall to exit running app.</small>",
+      "MREmu ES5 Runtime<br>Apps and virtual D:/E:/C: drive files are stored in IndexedDB.<br><small style='color:#9cb4cc'>Tip: Press 1-9 in Options menus, Double-Back / EndCall to exit running app.</small>",
       [{ label: "OK", primary: true }]
     );
   }
@@ -1693,7 +1734,6 @@
       return;
     }
 
-    // 1. Active Symbian Dialog (Works with T9, D-Pad & Softkeys even when input field is inside!)
     if (symbianActive && activeDialog) {
       var textInp = symDialogBody.querySelector("input[type='text']");
       var inpFocused = textInp && document.activeElement === textInp;
@@ -1719,7 +1759,7 @@
           textInp.blur();
           renderDialogButtonFocus();
         }
-        return; // Allow normal T9 typing / Backspace inside text input
+        return;
       }
 
       if (e.key === "ArrowUp" && textInp) {
@@ -1747,7 +1787,6 @@
       return;
     }
 
-    // 2. Active Symbian Options Menu / Submenu (D-Pad + T9 1-9 Shortcuts)
     if (symbianActive && menuStack.length > 0) {
       var cur = menuStack[menuStack.length - 1];
       if (e.key === "ArrowUp") {
@@ -1774,7 +1813,6 @@
       return;
     }
 
-    // 3. Symbian Applications List (D-Pad + T9 2/4/5/6/8 + Softkeys)
     if (symbianActive && currentScreen === "apps") {
       if (isLskEvent(e)) { e.preventDefault(); symLskBtn.onclick(); return; }
       if (isRskEvent(e) || e.key === "Escape") { e.preventDefault(); symRskBtn.onclick(); return; }
@@ -1823,7 +1861,6 @@
       return;
     }
 
-    // 4. Symbian File Manager (D: / E: Drive) — Full T9 + D-Pad Control
     if (symbianActive && currentScreen === "files") {
       if (isLskEvent(e)) { e.preventDefault(); symLskBtn.onclick(); return; }
       if (isRskEvent(e) || e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); symRskBtn.onclick(); return; }
@@ -1873,7 +1910,6 @@
       return;
     }
 
-    // 5. Running MRE Game / App
     if (!emuRunning) return;
 
     if (e.key === "EndCall" || e.key === "Home") {
@@ -1931,6 +1967,12 @@
   } else {
     refreshInstalledApps();
   }
+  VfsDrive.init(runtime, function (migratedCount) {
+    refreshVfsViews();
+    if (migratedCount > 0) {
+      appendLog("Migrated " + migratedCount + " VFS file(s) from localStorage to IndexedDB.");
+    }
+    appendLog("Ready. Apps and D:/E:/C: VFS files are stored in IndexedDB.");
+  });
   emuLoop();
-  appendLog("Ready. Installed VXPs are saved in IndexedDB; D:/E: files sync with MRE VFS.");
 })();

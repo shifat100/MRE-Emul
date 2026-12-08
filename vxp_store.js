@@ -2,8 +2,10 @@
   "use strict";
 
   var DB_NAME = "MREmuAppStore";
-  var DB_VERSION = 1;
+  var DB_VERSION = 2;
   var STORE_NAME = "apps";
+  var VFS_FILES_STORE = "vfs_files";
+  var VFS_DIRS_STORE = "vfs_dirs";
 
   function readU16LE(b, off) {
     if (off + 2 > b.length) return 0;
@@ -228,7 +230,6 @@
     return txt.indexOf("icon") !== -1 || txt.indexOf("logo") !== -1;
   }
 
-  // Exact PNG chunk walker (never cuts short or captures partial image)
   function measurePngEnd(bytes, start, maxEnd) {
     var p = start + 8;
     if (p + 25 > maxEnd) return -1;
@@ -239,7 +240,6 @@
       var t0 = bytes[p + 4], t1 = bytes[p + 5], t2 = bytes[p + 6], t3 = bytes[p + 7];
       p += 12 + cLen;
       chunks++;
-      // "IEND"
       if (t0 === 0x49 && t1 === 0x45 && t2 === 0x4E && t3 === 0x44 && cLen === 0) {
         return p;
       }
@@ -247,7 +247,6 @@
     return -1;
   }
 
-  // Exact GIF block walker (never stops early at 0x3B inside LZW pixel bytes)
   function measureGifEnd(bytes, start, maxEnd) {
     if (start + 13 > maxEnd) return -1;
     var p = start + 6;
@@ -262,16 +261,16 @@
     while (p < maxEnd && guard < 2048) {
       guard++;
       var intro = bytes[p++];
-      if (intro === 0x3B) return p; // True GIF trailer
-      if (intro === 0x21) { // Extension block
+      if (intro === 0x3B) return p;
+      if (intro === 0x21) {
         if (p >= maxEnd) return -1;
-        p++; // skip label
+        p++;
         while (p < maxEnd) {
           var subLen = bytes[p++];
           if (subLen === 0) break;
           p += subLen;
         }
-      } else if (intro === 0x2C) { // Image Descriptor
+      } else if (intro === 0x2C) {
         if (p + 9 > maxEnd) return -1;
         var imgPacked = bytes[p + 8];
         p += 9;
@@ -279,7 +278,7 @@
           p += 3 * (1 << ((imgPacked & 0x07) + 1));
         }
         if (p >= maxEnd) return -1;
-        p++; // LZW min code size
+        p++;
         while (p < maxEnd) {
           var blkLen = bytes[p++];
           if (blkLen === 0) break;
@@ -299,7 +298,6 @@
     function scanRange(start, end) {
       var i;
       for (i = start; i + 16 < end; i++) {
-        // PNG: 89 50 4E 47 0D 0A 1A 0A
         if (bytes[i] === 0x89 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x4E && bytes[i + 3] === 0x47 &&
             bytes[i + 4] === 0x0D && bytes[i + 5] === 0x0A && bytes[i + 6] === 0x1A && bytes[i + 7] === 0x0A) {
           var pw = readU32BE(bytes, i + 16);
@@ -316,9 +314,7 @@
             });
             i = pngEnd - 1;
           }
-        }
-        // GIF87a / GIF89a
-        else if (bytes[i] === 0x47 && bytes[i + 1] === 0x49 && bytes[i + 2] === 0x46 && bytes[i + 3] === 0x38 &&
+        } else if (bytes[i] === 0x47 && bytes[i + 1] === 0x49 && bytes[i + 2] === 0x46 && bytes[i + 3] === 0x38 &&
                  (bytes[i + 4] === 0x37 || bytes[i + 4] === 0x39) && bytes[i + 5] === 0x61) {
           var gw = readU16LE(bytes, i + 6);
           var gh = readU16LE(bytes, i + 8);
@@ -331,9 +327,7 @@
             });
             i = gifEnd - 1;
           }
-        }
-        // BMP "BM"
-        else if (bytes[i] === 0x42 && bytes[i + 1] === 0x4D && i + 54 < end) {
+        } else if (bytes[i] === 0x42 && bytes[i + 1] === 0x4D && i + 54 < end) {
           var bfSize = readU32LE(bytes, i + 2);
           var dibSize = readU32LE(bytes, i + 14);
           var bw = readU32LE(bytes, i + 18);
@@ -360,7 +354,6 @@
     return candidates;
   }
 
-  // Crisp SVG Vector Fallback Icon when VXP contains no valid icon
   function makeVectorIcon(appName) {
     var clean = String(appName || "VXP").replace(/[^A-Za-z0-9]/g, "");
     var letters = (clean.length >= 2 ? clean.substring(0, 2) : String(appName || "VX").substring(0, 2)).toUpperCase();
@@ -514,28 +507,88 @@
     });
   }
 
+  /* ================= Shared IndexedDB Connection (Apps + VFS) ================= */
   var dbInstance = null;
+  var dbOpening = false;
+  var dbWaiters = [];
+
+  function flushDbWaiters(err, db) {
+    var list = dbWaiters.slice(0);
+    dbWaiters = [];
+    dbOpening = false;
+    for (var i = 0; i < list.length; i++) {
+      list[i](err, db);
+    }
+  }
 
   function openDb(cb) {
     if (dbInstance) { cb(null, dbInstance); return; }
+    dbWaiters.push(cb);
+    if (dbOpening) return;
+    dbOpening = true;
+
     var idb = global.indexedDB || global.mozIndexedDB || global.webkitIndexedDB;
-    if (!idb) { cb(new Error("IndexedDB not supported"), null); return; }
-    var req = idb.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = function (ev) {
-      var db = ev.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "id" });
-      }
-    };
-    req.onsuccess = function (ev) {
-      dbInstance = ev.target.result;
-      cb(null, dbInstance);
-    };
-    req.onerror = function (ev) {
-      cb(ev.target.error || new Error("Failed to open IndexedDB"), null);
-    };
+    if (!idb) {
+      flushDbWaiters(new Error("IndexedDB not supported"), null);
+      return;
+    }
+    try {
+      var req = idb.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = function (ev) {
+        var db = ev.target.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME, { keyPath: "id" });
+        }
+        if (!db.objectStoreNames.contains(VFS_FILES_STORE)) {
+          db.createObjectStore(VFS_FILES_STORE, { keyPath: "key" });
+        }
+        if (!db.objectStoreNames.contains(VFS_DIRS_STORE)) {
+          db.createObjectStore(VFS_DIRS_STORE, { keyPath: "path" });
+        }
+      };
+      req.onsuccess = function (ev) {
+        dbInstance = ev.target.result;
+        dbInstance.onversionchange = function () {
+          try { dbInstance.close(); } catch (e) {}
+          dbInstance = null;
+        };
+        flushDbWaiters(null, dbInstance);
+      };
+      req.onerror = function (ev) {
+        flushDbWaiters(ev.target.error || new Error("Failed to open IndexedDB"), null);
+      };
+      req.onblocked = function () {
+        flushDbWaiters(new Error("IndexedDB upgrade blocked by another open tab"), null);
+      };
+    } catch (ex) {
+      flushDbWaiters(ex, null);
+    }
   }
 
+  function getAllFromStore(db, storeName, cb) {
+    try {
+      var tx = db.transaction([storeName], "readonly");
+      var store = tx.objectStore(storeName);
+      if (store.getAll) {
+        var req = store.getAll();
+        req.onsuccess = function (ev) { cb(null, ev.target.result || []); };
+        req.onerror = function (ev) { cb(ev.target.error, []); };
+      } else {
+        var list = [];
+        var curReq = store.openCursor();
+        curReq.onsuccess = function (ev) {
+          var cur = ev.target.result;
+          if (cur) { list.push(cur.value); cur["continue"](); }
+          else cb(null, list);
+        };
+        curReq.onerror = function (ev) { cb(ev.target.error, []); };
+      }
+    } catch (ex) {
+      cb(ex, []);
+    }
+  }
+
+  /* ================= VXP App Store (IndexedDB) ================= */
   function installFile(uint8Bytes, fileName, cb) {
     inspectVxpAsync(uint8Bytes, fileName, function (meta) {
       openDb(function (err, db) {
@@ -571,26 +624,7 @@
   function getAll(cb) {
     openDb(function (err, db) {
       if (err) { cb(err, []); return; }
-      try {
-        var tx = db.transaction([STORE_NAME], "readonly");
-        var store = tx.objectStore(STORE_NAME);
-        var list = [];
-        if (store.getAll) {
-          var req = store.getAll();
-          req.onsuccess = function (ev) { cb(null, ev.target.result || []); };
-          req.onerror = function (ev) { cb(ev.target.error, []); };
-        } else {
-          var curReq = store.openCursor();
-          curReq.onsuccess = function (ev) {
-            var cur = ev.target.result;
-            if (cur) { list.push(cur.value); cur["continue"](); }
-            else cb(null, list);
-          };
-          curReq.onerror = function (ev) { cb(ev.target.error, []); };
-        }
-      } catch (ex) {
-        cb(ex, []);
-      }
+      getAllFromStore(db, STORE_NAME, cb);
     });
   }
 
@@ -624,14 +658,45 @@
     });
   }
 
-  /* ================= Virtual Drive Manager (D: / E: / C:) ================= */
+  /* ================= Virtual Drive Manager (IndexedDB-backed D: / E: / C:) ================= */
   var VFS_PREFIX = "mremu_es5_vfs_";
   var VFS_DIRS_KEY = "mremu_es5_vfs_dirs";
   var cachedSpec = null;
 
+  var vfsCache = {};       // rawKey (e.g. "e:\\folder\\file.bin") -> Uint8Array
+  var vfsDirsCache = [];   // e.g. ["E:/folder"]
+  var vfsReady = false;
+  var vfsInitRunning = false;
+  var vfsInitWaiters = [];
+
+  function cloneUint8(src) {
+    if (!src) return new Uint8Array(0);
+    var out = new Uint8Array(src.length);
+    out.set(src);
+    return out;
+  }
+
+  function toArrayBufferCopy(uint8) {
+    return uint8.buffer.slice(uint8.byteOffset, uint8.byteOffset + uint8.byteLength);
+  }
+
+  function decodeValueToBytes(val) {
+    if (!val) return new Uint8Array(0);
+    if (val instanceof Uint8Array) return cloneUint8(val);
+    if (val instanceof ArrayBuffer) return new Uint8Array(val);
+    if (Object.prototype.toString.call(val) === "[object Array]") return new Uint8Array(val);
+    if (typeof val === "string") {
+      if (val.charAt(0) === "[") {
+        try { return new Uint8Array(JSON.parse(val)); } catch (e) {}
+      }
+      return base64ToBytes(val);
+    }
+    return new Uint8Array(0);
+  }
+
   function detectVfsSpec(runtime) {
     if (cachedSpec) return cachedSpec;
-    var spec = { slash: "\\", casing: "lower", lsFormat: "base64", memFormat: "uint8" };
+    var spec = { slash: "\\", casing: "lower", memFormat: "uint8" };
     var src = "";
     try {
       if (typeof global.MreRuntime === "function") {
@@ -639,7 +704,7 @@
         for (var k in global.MreRuntime.prototype) {
           if (typeof global.MreRuntime.prototype[k] === "function") {
             var fnStr = global.MreRuntime.prototype[k].toString();
-            if (fnStr.indexOf("vfs") !== -1 || fnStr.indexOf("mremu_es5_vfs_") !== -1) {
+            if (fnStr.indexOf("vfs") !== -1 || fnStr.indexOf("_normPath") !== -1) {
               src += fnStr + "\n";
             }
           }
@@ -655,24 +720,6 @@
 
     if (src.indexOf("toUpperCase") !== -1 && src.indexOf("toLowerCase") === -1) {
       spec.casing = "upper";
-    }
-    if (src.indexOf("JSON.parse") !== -1 && src.indexOf("mremu_es5_vfs_") !== -1 && src.indexOf("btoa") === -1) {
-      spec.lsFormat = "json";
-    }
-
-    // Check any existing localStorage entries or runtime.vfs entries for ground truth
-    for (var i = 0; i < localStorage.length; i++) {
-      var lsKey = localStorage.key(i);
-      if (lsKey && lsKey.indexOf(VFS_PREFIX) === 0) {
-        var rel = lsKey.substring(VFS_PREFIX.length);
-        if (rel.indexOf("/") !== -1) spec.slash = "/";
-        else if (rel.indexOf("\\") !== -1) spec.slash = "\\";
-        if (/^[A-Z]:/.test(rel)) spec.casing = "upper";
-        else if (/^[a-z]:/.test(rel)) spec.casing = "lower";
-        var raw = localStorage.getItem(lsKey) || "";
-        if (raw.charAt(0) === "[") spec.lsFormat = "json";
-        break;
-      }
     }
 
     if (runtime && runtime.vfs) {
@@ -704,7 +751,7 @@
   }
 
   function parseVfsKey(rawKey) {
-    var norm = rawKey.replace(/\\/g, "/");
+    var norm = String(rawKey || "").replace(/\\/g, "/");
     var drive = "E";
     var rest = norm;
     var m = /^([a-zA-Z]):\/(.*)$/.exec(norm);
@@ -728,28 +775,6 @@
     };
   }
 
-  function encodeValueForLs(uint8, spec) {
-    if (spec.lsFormat === "json") {
-      var arr = [];
-      for (var i = 0; i < uint8.length; i++) arr.push(uint8[i]);
-      return JSON.stringify(arr);
-    }
-    return bytesToBase64(uint8, 0, uint8.length);
-  }
-
-  function decodeValueToBytes(val) {
-    if (!val) return new Uint8Array(0);
-    if (val instanceof Uint8Array) return val;
-    if (Object.prototype.toString.call(val) === "[object Array]") return new Uint8Array(val);
-    if (typeof val === "string") {
-      if (val.charAt(0) === "[") {
-        try { return new Uint8Array(JSON.parse(val)); } catch (e) {}
-      }
-      return base64ToBytes(val);
-    }
-    return new Uint8Array(0);
-  }
-
   function encodeValueForMem(uint8, spec) {
     if (spec.memFormat === "base64") return bytesToBase64(uint8, 0, uint8.length);
     if (spec.memFormat === "array") {
@@ -757,33 +782,242 @@
       for (var i = 0; i < uint8.length; i++) arr.push(uint8[i]);
       return arr;
     }
-    return uint8;
+    return cloneUint8(uint8);
   }
 
-  function getSavedFolders() {
+  function migrateLocalStorageVfs(db, runtime, cb) {
+    var filesToMigrate = [];
+    var dirsToMigrate = [];
+    var lsKeysToRemove = [];
+
     try {
-      var raw = localStorage.getItem(VFS_DIRS_KEY);
-      var arr = raw ? JSON.parse(raw) : [];
-      return Object.prototype.toString.call(arr) === "[object Array]" ? arr : [];
-    } catch (e) {
-      return [];
+      if (global.localStorage) {
+        for (var i = 0; i < global.localStorage.length; i++) {
+          var lk = global.localStorage.key(i);
+          if (!lk || lk.indexOf(VFS_PREFIX) !== 0) continue;
+          lsKeysToRemove.push(lk);
+          if (lk === VFS_DIRS_KEY) {
+            try {
+              var dArr = JSON.parse(global.localStorage.getItem(lk) || "[]");
+              if (Object.prototype.toString.call(dArr) === "[object Array]") {
+                for (var d = 0; d < dArr.length; d++) {
+                  if (dArr[d]) dirsToMigrate.push(String(dArr[d]));
+                }
+              }
+            } catch (eDir) {}
+          } else {
+            var rawKey = lk.substring(VFS_PREFIX.length);
+            var parsed = parseVfsKey(rawKey);
+            var normKey = makeVfsKey(parsed.drive, parsed.folderParts, parsed.name, runtime);
+            var bytes = decodeValueToBytes(global.localStorage.getItem(lk));
+            filesToMigrate.push({
+              key: normKey,
+              data: toArrayBufferCopy(bytes),
+              size: bytes.length,
+              updatedAt: Date.now()
+            });
+          }
+        }
+      }
+    } catch (eLs) {
+      cb(0);
+      return;
+    }
+
+    if (filesToMigrate.length === 0 && dirsToMigrate.length === 0) {
+      cb(0);
+      return;
+    }
+
+    try {
+      var tx = db.transaction([VFS_FILES_STORE, VFS_DIRS_STORE], "readwrite");
+      var fStore = tx.objectStore(VFS_FILES_STORE);
+      var dStore = tx.objectStore(VFS_DIRS_STORE);
+      var fi, di;
+      for (fi = 0; fi < filesToMigrate.length; fi++) {
+        fStore.put(filesToMigrate[fi]);
+      }
+      for (di = 0; di < dirsToMigrate.length; di++) {
+        dStore.put({ path: dirsToMigrate[di], createdAt: Date.now() });
+      }
+      tx.oncomplete = function () {
+        try {
+          for (var r = 0; r < lsKeysToRemove.length; r++) {
+            global.localStorage.removeItem(lsKeysToRemove[r]);
+          }
+        } catch (eRm) {}
+        cb(filesToMigrate.length);
+      };
+      tx.onerror = function () { cb(0); };
+    } catch (ex) {
+      cb(0);
     }
   }
 
-  function saveFoldersList(arr) {
-    try { localStorage.setItem(VFS_DIRS_KEY, JSON.stringify(arr)); } catch (e) {}
+  function syncToRuntime(runtime) {
+    if (!runtime) return;
+    if (!runtime.vfs) runtime.vfs = {};
+    var spec = detectVfsSpec(runtime);
+    for (var k in vfsCache) {
+      if (Object.prototype.hasOwnProperty.call(vfsCache, k)) {
+        if (!runtime.vfs[k]) {
+          runtime.vfs[k] = encodeValueForMem(vfsCache[k], spec);
+        }
+      }
+    }
   }
 
-  function addFolder(drive, parentParts, folderName) {
+  function init(runtime, cb) {
+    if (vfsReady) {
+      syncToRuntime(runtime);
+      if (cb) cb(0);
+      return;
+    }
+    if (cb) vfsInitWaiters.push(cb);
+    if (vfsInitRunning) return;
+    vfsInitRunning = true;
+
+    function finish(migratedCount) {
+      vfsReady = true;
+      vfsInitRunning = false;
+      syncToRuntime(runtime);
+      var list = vfsInitWaiters.slice(0);
+      vfsInitWaiters = [];
+      for (var i = 0; i < list.length; i++) list[i](migratedCount);
+    }
+
+    openDb(function (err, db) {
+      if (err || !db) {
+        finish(0);
+        return;
+      }
+      migrateLocalStorageVfs(db, runtime, function (migratedCount) {
+        getAllFromStore(db, VFS_FILES_STORE, function (fErr, fileRows) {
+          if (!fErr && fileRows) {
+            for (var i = 0; i < fileRows.length; i++) {
+              var rec = fileRows[i];
+              if (rec && rec.key) {
+                vfsCache[rec.key] = decodeValueToBytes(rec.data);
+              }
+            }
+          }
+          getAllFromStore(db, VFS_DIRS_STORE, function (dErr, dirRows) {
+            if (!dErr && dirRows) {
+              var seen = {};
+              for (var j = 0; j < vfsDirsCache.length; j++) seen[vfsDirsCache[j]] = true;
+              for (var k = 0; k < dirRows.length; k++) {
+                var d = dirRows[k];
+                if (d && d.path && !seen[d.path]) {
+                  seen[d.path] = true;
+                  vfsDirsCache.push(d.path);
+                }
+              }
+            }
+            finish(migratedCount);
+          });
+        });
+      });
+    });
+  }
+
+  function ensureReady(runtime, cb) {
+    if (vfsReady) {
+      syncToRuntime(runtime);
+      if (cb) cb();
+      return;
+    }
+    init(runtime, function () {
+      if (cb) cb();
+    });
+  }
+
+  function putVfsFileIdb(key, uint8Bytes, cb) {
+    openDb(function (err, db) {
+      if (err || !db) { if (cb) cb(err || new Error("IndexedDB unavailable")); return; }
+      try {
+        var tx = db.transaction([VFS_FILES_STORE], "readwrite");
+        var req = tx.objectStore(VFS_FILES_STORE).put({
+          key: key,
+          data: toArrayBufferCopy(uint8Bytes),
+          size: uint8Bytes.length,
+          updatedAt: Date.now()
+        });
+        req.onsuccess = function () { if (cb) cb(null); };
+        req.onerror = function (ev) { if (cb) cb(ev.target.error || new Error("IndexedDB write failed")); };
+      } catch (ex) {
+        if (cb) cb(ex);
+      }
+    });
+  }
+
+  function deleteVfsFileIdb(key, cb) {
+    openDb(function (err, db) {
+      if (err || !db) { if (cb) cb(err); return; }
+      try {
+        var tx = db.transaction([VFS_FILES_STORE], "readwrite");
+        var req = tx.objectStore(VFS_FILES_STORE)["delete"](key);
+        req.onsuccess = function () { if (cb) cb(null); };
+        req.onerror = function (ev) { if (cb) cb(ev.target.error); };
+      } catch (ex) {
+        if (cb) cb(ex);
+      }
+    });
+  }
+
+  function persistRuntimeEntry(rawKey, uint8OrVal, cb) {
+    if (!rawKey) { if (cb) cb(null); return; }
+    if (!uint8OrVal) {
+      delete vfsCache[rawKey];
+      deleteVfsFileIdb(rawKey, cb);
+      return;
+    }
+    var bytes = decodeValueToBytes(uint8OrVal);
+    vfsCache[rawKey] = bytes;
+    putVfsFileIdb(rawKey, bytes, cb);
+  }
+
+  function addFolder(drive, parentParts, folderName, cb) {
     var clean = String(folderName || "").replace(/[\\/:*?"<>|]/g, "_").replace(/^\s+|\s+$/g, "");
-    if (!clean) return false;
+    if (!clean) { if (cb) cb(false); return false; }
     var pathStr = drive.toUpperCase() + ":/" + parentParts.concat([clean]).join("/");
-    var list = getSavedFolders();
-    if (list.indexOf(pathStr) === -1) {
-      list.push(pathStr);
-      saveFoldersList(list);
+    if (vfsDirsCache.indexOf(pathStr) === -1) {
+      vfsDirsCache.push(pathStr);
+      openDb(function (err, db) {
+        if (err || !db) { if (cb) cb(false); return; }
+        try {
+          var tx = db.transaction([VFS_DIRS_STORE], "readwrite");
+          var req = tx.objectStore(VFS_DIRS_STORE).put({ path: pathStr, createdAt: Date.now() });
+          req.onsuccess = function () { if (cb) cb(true); };
+          req.onerror = function () { if (cb) cb(false); };
+        } catch (ex) {
+          if (cb) cb(false);
+        }
+      });
+    } else if (cb) {
+      cb(true);
     }
     return true;
+  }
+
+  function addFolderFromPath(rawPath, cb) {
+    var norm = String(rawPath || "").replace(/\\/g, "/");
+    var drive = "E";
+    var rest = norm;
+    var m = /^([a-zA-Z]):\/(.*)$/.exec(norm);
+    if (m) {
+      drive = m[1].toUpperCase();
+      rest = m[2];
+    } else if (norm.charAt(0) === "/") {
+      rest = norm.substring(1);
+    }
+    var segs = rest.split("/");
+    var cleanSegs = [];
+    for (var i = 0; i < segs.length; i++) {
+      if (segs[i]) cleanSegs.push(segs[i]);
+    }
+    if (cleanSegs.length === 0) return false;
+    var name = cleanSegs.pop();
+    return addFolder(drive, cleanSegs, name, cb);
   }
 
   function listDirectory(drive, folderParts, runtime) {
@@ -819,12 +1053,9 @@
       }
     }
 
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (k && k.indexOf(VFS_PREFIX) === 0) {
-        var rawKey = k.substring(VFS_PREFIX.length);
-        var bytes = decodeValueToBytes(localStorage.getItem(k));
-        inspectEntry(rawKey, bytes.length);
+    for (var k in vfsCache) {
+      if (Object.prototype.hasOwnProperty.call(vfsCache, k)) {
+        inspectEntry(k, vfsCache[k] ? vfsCache[k].length : 0);
       }
     }
 
@@ -839,9 +1070,8 @@
       }
     }
 
-    var savedDirs = getSavedFolders();
-    for (var d = 0; d < savedDirs.length; d++) {
-      var parts = savedDirs[d].split("/");
+    for (var d = 0; d < vfsDirsCache.length; d++) {
+      var parts = vfsDirsCache[d].split("/");
       var dDrive = (parts.shift() || "E:").replace(":", "").toUpperCase();
       if (dDrive !== targetDrive || parts.length <= folderParts.length) continue;
       var ok = true;
@@ -869,68 +1099,100 @@
     return folders.concat(files);
   }
 
-  function saveFile(drive, folderParts, fileName, uint8Bytes, runtime) {
+  function saveFile(drive, folderParts, fileName, uint8Bytes, runtime, cb) {
     var spec = detectVfsSpec(runtime);
     var cleanName = String(fileName || "file.bin").replace(/[\\/:*?"<>|]/g, "_");
     var key = makeVfsKey(drive, folderParts, cleanName, runtime);
-    var encodedLs = encodeValueForLs(uint8Bytes, spec);
-    try {
-      localStorage.setItem(VFS_PREFIX + key, encodedLs);
-    } catch (e) {
-      return { ok: false, error: "Storage full (localStorage limit exceeded for " + cleanName + ")" };
-    }
+    var copy = cloneUint8(uint8Bytes);
+
+    vfsCache[key] = copy;
     if (runtime) {
       if (!runtime.vfs) runtime.vfs = {};
-      runtime.vfs[key] = encodeValueForMem(uint8Bytes, spec);
+      runtime.vfs[key] = encodeValueForMem(copy, spec);
     }
+
+    putVfsFileIdb(key, copy, function (err) {
+      if (cb) {
+        if (err) cb({ ok: false, error: "IndexedDB save error for " + cleanName + ": " + (err.message || err) });
+        else cb({ ok: true, key: key, name: cleanName });
+      }
+    });
+
     return { ok: true, key: key, name: cleanName };
   }
 
   function readFileBytes(key, runtime) {
-    var raw = localStorage.getItem(VFS_PREFIX + key);
-    if (raw !== null) return decodeValueToBytes(raw);
+    if (vfsCache[key]) return cloneUint8(vfsCache[key]);
     if (runtime && runtime.vfs && runtime.vfs[key]) return decodeValueToBytes(runtime.vfs[key]);
     return new Uint8Array(0);
   }
 
-  function renameFile(oldKey, newName, runtime) {
+  function renameFile(oldKey, newName, runtime, cb) {
     var clean = String(newName || "").replace(/[\\/:*?"<>|]/g, "_").replace(/^\s+|\s+$/g, "");
-    if (!clean) return { ok: false, error: "Invalid file name" };
+    if (!clean) {
+      var bad = { ok: false, error: "Invalid file name" };
+      if (cb) cb(bad);
+      return bad;
+    }
     var parsed = parseVfsKey(oldKey);
     var newKey = makeVfsKey(parsed.drive, parsed.folderParts, clean, runtime);
-    if (newKey === oldKey) return { ok: true, key: newKey };
+    if (newKey === oldKey) {
+      var same = { ok: true, key: newKey };
+      if (cb) cb(same);
+      return same;
+    }
 
     var bytes = readFileBytes(oldKey, runtime);
     var spec = detectVfsSpec(runtime);
-    try {
-      localStorage.setItem(VFS_PREFIX + newKey, encodeValueForLs(bytes, spec));
-      localStorage.removeItem(VFS_PREFIX + oldKey);
-    } catch (e) {
-      return { ok: false, error: e.message };
-    }
+
+    vfsCache[newKey] = cloneUint8(bytes);
+    delete vfsCache[oldKey];
+
     if (runtime && runtime.vfs) {
       runtime.vfs[newKey] = encodeValueForMem(bytes, spec);
       delete runtime.vfs[oldKey];
     }
+
+    openDb(function (err, db) {
+      if (err || !db) {
+        if (cb) cb({ ok: false, error: err ? err.message : "IndexedDB error" });
+        return;
+      }
+      try {
+        var tx = db.transaction([VFS_FILES_STORE], "readwrite");
+        var store = tx.objectStore(VFS_FILES_STORE);
+        store.put({
+          key: newKey,
+          data: toArrayBufferCopy(bytes),
+          size: bytes.length,
+          updatedAt: Date.now()
+        });
+        store["delete"](oldKey);
+        tx.oncomplete = function () { if (cb) cb({ ok: true, key: newKey }); };
+        tx.onerror = function (ev) { if (cb) cb({ ok: false, error: ev.target.error ? ev.target.error.message : "Rename error" }); };
+      } catch (ex) {
+        if (cb) cb({ ok: false, error: ex.message });
+      }
+    });
+
     return { ok: true, key: newKey };
   }
 
-  function deleteFile(key, runtime) {
-    localStorage.removeItem(VFS_PREFIX + key);
+  function deleteFile(key, runtime, cb) {
+    delete vfsCache[key];
     if (runtime && runtime.vfs) {
       delete runtime.vfs[key];
     }
+    deleteVfsFileIdb(key, cb);
   }
 
-  function deleteFolder(drive, folderParts, folderName, runtime) {
+  function deleteFolder(drive, folderParts, folderName, runtime, cb) {
     var targetDrive = drive.toUpperCase();
     var targetPrefix = folderParts.concat([folderName]).join("/").toLowerCase();
 
     var keysToDelete = [];
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i);
-      if (k && k.indexOf(VFS_PREFIX) === 0) {
-        var rawKey = k.substring(VFS_PREFIX.length);
+    for (var rawKey in vfsCache) {
+      if (Object.prototype.hasOwnProperty.call(vfsCache, rawKey)) {
         var p = parseVfsKey(rawKey);
         var fp = p.folderParts.join("/").toLowerCase();
         if (p.drive === targetDrive && (fp === targetPrefix || fp.indexOf(targetPrefix + "/") === 0)) {
@@ -938,20 +1200,91 @@
         }
       }
     }
-    for (var j = 0; j < keysToDelete.length; j++) {
-      deleteFile(keysToDelete[j], runtime);
-    }
-
-    var dirPrefix = targetDrive + ":/" + targetPrefix;
-    var dirs = getSavedFolders();
-    var kept = [];
-    for (var d = 0; d < dirs.length; d++) {
-      var dl = dirs[d].toLowerCase();
-      if (dl !== dirPrefix.toLowerCase() && dl.indexOf(dirPrefix.toLowerCase() + "/") !== 0) {
-        kept.push(dirs[d]);
+    if (runtime && runtime.vfs) {
+      for (var vk in runtime.vfs) {
+        if (Object.prototype.hasOwnProperty.call(runtime.vfs, vk) && !vfsCache[vk]) {
+          var pv = parseVfsKey(vk);
+          var fpv = pv.folderParts.join("/").toLowerCase();
+          if (pv.drive === targetDrive && (fpv === targetPrefix || fpv.indexOf(targetPrefix + "/") === 0)) {
+            keysToDelete.push(vk);
+          }
+        }
       }
     }
-    saveFoldersList(kept);
+
+    for (var j = 0; j < keysToDelete.length; j++) {
+      delete vfsCache[keysToDelete[j]];
+      if (runtime && runtime.vfs) delete runtime.vfs[keysToDelete[j]];
+    }
+
+    var dirPrefix = (targetDrive + ":/" + targetPrefix).toLowerCase();
+    var dirsToDelete = [];
+    var kept = [];
+    for (var d = 0; d < vfsDirsCache.length; d++) {
+      var dl = vfsDirsCache[d].toLowerCase();
+      if (dl === dirPrefix || dl.indexOf(dirPrefix + "/") === 0) {
+        dirsToDelete.push(vfsDirsCache[d]);
+      } else {
+        kept.push(vfsDirsCache[d]);
+      }
+    }
+    vfsDirsCache = kept;
+
+    openDb(function (err, db) {
+      if (err || !db) { if (cb) cb(); return; }
+      try {
+        var tx = db.transaction([VFS_FILES_STORE, VFS_DIRS_STORE], "readwrite");
+        var fStore = tx.objectStore(VFS_FILES_STORE);
+        var dStore = tx.objectStore(VFS_DIRS_STORE);
+        for (var a = 0; a < keysToDelete.length; a++) fStore["delete"](keysToDelete[a]);
+        for (var b = 0; b < dirsToDelete.length; b++) dStore["delete"](dirsToDelete[b]);
+        tx.oncomplete = function () { if (cb) cb(); };
+        tx.onerror = function () { if (cb) cb(); };
+      } catch (ex) {
+        if (cb) cb();
+      }
+    });
+  }
+
+  function clearAll(runtime, cb) {
+    var count = 0;
+    for (var k in vfsCache) {
+      if (Object.prototype.hasOwnProperty.call(vfsCache, k)) count++;
+    }
+    if (runtime && runtime.vfs) {
+      for (var vk in runtime.vfs) {
+        if (Object.prototype.hasOwnProperty.call(runtime.vfs, vk) && !vfsCache[vk]) count++;
+      }
+      runtime.vfs = {};
+    }
+    vfsCache = {};
+    vfsDirsCache = [];
+
+    try {
+      if (global.localStorage) {
+        var lsKeys = [];
+        for (var i = 0; i < global.localStorage.length; i++) {
+          var lk = global.localStorage.key(i);
+          if (lk && lk.indexOf(VFS_PREFIX) === 0) lsKeys.push(lk);
+        }
+        for (var j = 0; j < lsKeys.length; j++) global.localStorage.removeItem(lsKeys[j]);
+      }
+    } catch (eLs) {}
+
+    openDb(function (err, db) {
+      if (err || !db) { if (cb) cb(count); return; }
+      try {
+        var tx = db.transaction([VFS_FILES_STORE, VFS_DIRS_STORE], "readwrite");
+        tx.objectStore(VFS_FILES_STORE).clear();
+        tx.objectStore(VFS_DIRS_STORE).clear();
+        tx.oncomplete = function () { if (cb) cb(count); };
+        tx.onerror = function () { if (cb) cb(count); };
+      } catch (ex) {
+        if (cb) cb(count);
+      }
+    });
+
+    return count;
   }
 
   global.VxpStore = {
@@ -963,12 +1296,18 @@
   };
 
   global.VfsDrive = {
+    init: init,
+    ensureReady: ensureReady,
+    syncToRuntime: syncToRuntime,
+    persistRuntimeEntry: persistRuntimeEntry,
     listDirectory: listDirectory,
     saveFile: saveFile,
     readFileBytes: readFileBytes,
     renameFile: renameFile,
     deleteFile: deleteFile,
     addFolder: addFolder,
-    deleteFolder: deleteFolder
+    addFolderFromPath: addFolderFromPath,
+    deleteFolder: deleteFolder,
+    clearAll: clearAll
   };
 })(window);
