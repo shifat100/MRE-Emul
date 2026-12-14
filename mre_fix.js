@@ -795,7 +795,7 @@
     this.api.vm_sm_set_sb_by_ptr = function () { return 0; };
     this.api.vm_sm_set_sb_for_invoker = function () { return 0; };
     this.api.vm_sm_reset_sb = function () { return 0; };
-
+    this.api.vm_pmng_state = function () { return /* foreground state constant from vmpromng.h */; };
     /* Rebuild stub table with newly added symbols */
     this.symNames = [];
     for (var k in this.api) {
