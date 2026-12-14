@@ -287,7 +287,45 @@
       }
     }
   }
+function loadUnifontFromUrl(fontUrl, cb) {
+    fontUrl = String(fontUrl || "").replace(/^\s+|\s+$/g, "");
+    if (!fontUrl) {
+      if (cb) cb(false);
+      return;
+    }
 
+    try {
+      var xhr = new XMLHttpRequest();
+      xhr.open("GET", fontUrl, true);
+      xhr.responseType = "arraybuffer";
+
+      xhr.onload = function () {
+        var okStatus = (xhr.status >= 200 && xhr.status < 300) || (xhr.status === 0 && xhr.response);
+        if (!okStatus || !xhr.response || xhr.response.byteLength < 16) {
+          appendLog("Unifont not loaded from " + fontUrl + " (status=" + xhr.status + "), using built-in font.");
+          if (cb) cb(false);
+          return;
+        }
+        cachedUnifont = new Uint8Array(xhr.response);
+        runtime.unifontBin = cachedUnifont;
+        appendLog("Auto-loaded Unifont from " + fontUrl + " (" + cachedUnifont.length + " bytes)");
+        if (emuRunning && runtime.app) {
+          runtime.runSysEvent(MRE_CONST.VM_MSG_PAINT, 0);
+        }
+        if (cb) cb(true);
+      };
+
+      xhr.onerror = function () {
+        appendLog("Failed to auto-load Unifont from " + fontUrl + ", using built-in font.");
+        if (cb) cb(false);
+      };
+
+      xhr.send(null);
+    } catch (ex) {
+      appendLog("Error loading Unifont (" + fontUrl + "): " + (ex && ex.message ? ex.message : ex));
+      if (cb) cb(false);
+    }
+  }
   function checkRuntimeExited() {
     if (!emuRunning) return;
     if (runtime.app) seenAppTruthy = true;
@@ -2072,8 +2110,12 @@
   });
   emuLoop();
 
+  var fontPath = getQueryParam("font") || "unifont.bin";
   var urlVxp = getQueryParam("vxp");
-  if (urlVxp) {
-    loadVxpFromUrl(urlVxp);
-  }
+
+  loadUnifontFromUrl(fontPath, function () {
+    if (urlVxp) {
+      loadVxpFromUrl(urlVxp);
+    }
+  });
 })();
